@@ -115,6 +115,14 @@ public class Conf {
      * 也可使用环境变量 {@code JSE_USE_PWSH} 来设置
      */
     public static boolean USE_PWSH = OS.envZ("JSE_USE_PWSH", false);
+    /**
+     * 是否在 linux 上使用 zsh 作为命令脚本工具，可用于习惯 zsh 的用途以及其他默认 zsh 的系统兼容。
+     * <p>
+     * 默认为 {@code false}
+     * <p>
+     * 也可使用环境变量 {@code JSE_USE_ZSH} 来设置
+     */
+    public static boolean USE_ZSH = OS.envZ("JSE_USE_ZSH", false);
     
     /**
      * 是否在 kernel 模式下（jupyter 运行 groovy 脚本时）开启

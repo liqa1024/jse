@@ -4,10 +4,7 @@ import com.google.common.collect.ImmutableList;
 import jse.Main;
 import jse.code.io.IPrompter;
 import jse.math.MathEX;
-import jse.system.BashSystemExecutor;
-import jse.system.ISystemExecutor;
-import jse.system.PWSHSystemExecutor;
-import jse.system.PowerShellSystemExecutor;
+import jse.system.*;
 import org.jetbrains.annotations.*;
 
 import java.io.BufferedReader;
@@ -53,6 +50,8 @@ public class OS {
     public final static boolean IS_WINDOWS = OS_NAME.toLowerCase().contains("windows");
     /** 当前平台是否是 macos */
     public final static boolean IS_MAC = OS_NAME.toLowerCase().contains("mac");
+    /** 当前平台是否是 HarmonyOS */
+    public final static boolean IS_HARMONY = OS_NAME.toLowerCase().contains("harmony");
     /** linux 上不进行输出的重定向路径名，{@code "/dev/null"} */
     public final static String NO_LOG_LINUX = "/dev/null";
     /** windows 上不进行输出的重定向路径名，{@code "NUL"} */
@@ -304,9 +303,15 @@ public class OS {
         catch (Exception ignored) {}
         USER_LIB_DIR_FILESYSTEM = tUserLibDirFilesystem;
         USER_LIB_DIR_BAD_FILESYSTEM = USER_LIB_DIR_FILESYSTEM!=null && (USER_LIB_DIR_FILESYSTEM.contains("lustre") || USER_LIB_DIR_FILESYSTEM.contains("panfs") || USER_LIB_DIR_FILESYSTEM.contains("gpfs"));
-        // 创建默认 EXE，无内部线程池，windows 下使用 powershell 而 linux 下使用 bash 统一指令；
-        // 这种选择可以保证指令使用统一，即使这些终端不一定所有平台都有
-        EXEC = IS_WINDOWS ? (Conf.USE_PWSH ? new PWSHSystemExecutor() : new PowerShellSystemExecutor()) : new BashSystemExecutor();
+        // 创建默认 EXE，无内部线程池，windows 下使用 powershell，mac 使用 zsh，其余使用 bash
+        if (IS_WINDOWS) {
+            EXEC = Conf.USE_PWSH ? new PWSHSystemExecutor() : new PowerShellSystemExecutor();
+        } else
+        if (IS_MAC || IS_HARMONY) {
+            EXEC = new ZshSystemExecutor();
+        } else {
+            EXEC = Conf.USE_ZSH ? new ZshSystemExecutor() : new BashSystemExecutor();
+        }
         // 在程序结束时关闭 EXE
         Main.addGlobalAutoCloseable(EXEC);
     }
