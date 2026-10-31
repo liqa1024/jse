@@ -3,7 +3,9 @@ package jse.math.matrix;
 import groovy.transform.stc.ClosureParams;
 import groovy.transform.stc.FromString;
 import groovy.transform.stc.SimpleType;
+import jep.JepException;
 import jep.NDArray;
+import jep.python.PyCallable;
 import jse.code.UT;
 import jse.math.vector.*;
 import groovy.lang.Closure;
@@ -107,6 +109,18 @@ public class Matrices {
     }
     public static RowMatrix fromDouble(int aNumRows, int aNumCols, @ClosureParams(value=FromString.class, options={"int,int"}) final Closure<? extends Number> aGroovyTask) {
         return fromDouble(aNumRows, aNumCols, (i, j) ->UT.Code.doubleValue( aGroovyTask.call(i, j)));
+    }
+    
+    /// python stuff
+    public static RowMatrix from_compat(int aSize, IMatrixGetter aMatrixGetter) {return from(aSize, aMatrixGetter);}
+    public static RowMatrix from_compat(int aNumRows, int aNumCols, IMatrixGetter aMatrixGetter) {return from(aNumRows, aNumCols, aMatrixGetter);}
+    public static RowMatrix from_compat(IMatrix aMatrix) {return from(aMatrix);}
+    public static RowMatrix from_compat(Collection<?> aRows) {return from(aRows);}
+    public static RowMatrix from_compat(int aSize, PyCallable aPyCallable) throws JepException {
+        return fromDouble(aSize, (i, j) -> UT.Code.doubleValue(aPyCallable.callAs(Number.class, i)));
+    }
+    public static RowMatrix from_compat(int aNumRows, int aNumCols, PyCallable aPyCallable) throws JepException {
+        return fromDouble(aNumRows, aNumCols, (i, j) -> UT.Code.doubleValue(aPyCallable.callAs(Number.class, i)));
     }
     
     public static RowMatrix from(Collection<?> aRows) {return fromDouble(aRows);}

@@ -1,9 +1,10 @@
 package jse.math.vector;
 
-
 import groovy.transform.stc.ClosureParams;
 import groovy.transform.stc.SimpleType;
+import jep.JepException;
 import jep.NDArray;
+import jep.python.PyCallable;
 import jse.code.UT;
 import jse.code.collection.NewCollections;
 import jse.code.functional.IDoubleFilter;
@@ -105,6 +106,16 @@ public class Vectors {
     }
     public static Vector fromDouble(int aSize, @ClosureParams(value=SimpleType.class, options="int") final Closure<? extends Number> aGroovyTask) {
         return fromDouble(aSize, i -> UT.Code.doubleValue(aGroovyTask.call(i)));
+    }
+    
+    /// python stuff
+    public static Vector from_compat(int aSize, IVectorGetter aVectorGetter) {return from(aSize, aVectorGetter);}
+    public static Vector from_compat(IVector aVector) {return from(aVector);}
+    public static Vector from_compat(Iterable<? extends Number> aIterable) {return from(aIterable);}
+    public static Vector from_compat(Collection<? extends Number> aList) {return from(aList);}
+    public static Vector from_compat(double[] aData) {return from(aData);}
+    public static Vector from_compat(int aSize, PyCallable aPyCallable) throws JepException {
+        return fromDouble(aSize, i -> UT.Code.doubleValue(aPyCallable.callAs(Number.class, i)));
     }
     
     public static Vector from(Iterable<? extends Number> aIterable) {return fromDouble(aIterable);}

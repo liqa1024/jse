@@ -3,6 +3,8 @@ package jse.math.table;
 import groovy.lang.Closure;
 import groovy.transform.stc.ClosureParams;
 import groovy.transform.stc.FromString;
+import jep.JepException;
+import jep.python.PyCallable;
 import jse.code.IO;
 import jse.code.UT;
 import jse.math.matrix.IMatrix;
@@ -20,20 +22,20 @@ import static jse.code.CS.ZL_STR;
 public class Tables {
     private Tables() {}
     
-    public static Table zeros(int aRowNum) {return Table.zeros(aRowNum);}
-    public static Table zeros(int aRowNum, String... aHeads) {return Table.zeros(aRowNum, aHeads);}
-    public static Table zeros(int aRowNum, int aColNum) {return Table.zeros(aRowNum, aColNum);}
+    public static Table zeros(int aNumRows) {return Table.zeros(aNumRows);}
+    public static Table zeros(int aNumRows, String... aHeads) {return Table.zeros(aNumRows, aHeads);}
+    public static Table zeros(int aNumRows, int aNumCols) {return Table.zeros(aNumRows, aNumCols);}
     
-    public static Table from(int aRowNum, String[] aHeads, IMatrixGetter aDataGetter) {
-        Table rTable = zeros(aRowNum, aHeads);
+    public static Table from(int aNumRows, String[] aHeads, IMatrixGetter aDataGetter) {
+        Table rTable = zeros(aNumRows, aHeads);
         rTable.asMatrix().fill(aDataGetter);
         return rTable;
     }
-    public static Table from(int aRowNum, Collection<? extends CharSequence> aHeads, IMatrixGetter aDataGetter) {
-        return from(aRowNum, IO.Text.toArray(aHeads), aDataGetter);
+    public static Table from(int aNumRows, Collection<? extends CharSequence> aHeads, IMatrixGetter aDataGetter) {
+        return from(aNumRows, IO.Text.toArray(aHeads), aDataGetter);
     }
-    public static Table from(int aRowNum, int aColNum, IMatrixGetter aDataGetter) {
-        Table rTable = zeros(aRowNum, aColNum);
+    public static Table from(int aNumRows, int aNumCols, IMatrixGetter aDataGetter) {
+        Table rTable = zeros(aNumRows, aNumCols);
         rTable.asMatrix().fill(aDataGetter);
         return rTable;
     }
@@ -54,10 +56,35 @@ public class Tables {
         rTable.asMatrix().fill(aTable.asMatrix());
         return rTable;
     }
-    /** Groovy stuff */
-    public static Table from(int aRowNum, String[] aHeads, @ClosureParams(value=FromString.class, options={"int,int"}) final Closure<? extends Number> aGroovyTask) {return from(aRowNum, aHeads, (i, j) -> UT.Code.doubleValue(aGroovyTask.call(i, j)));}
-    public static Table from(int aRowNum, Collection<? extends CharSequence> aHeads, @ClosureParams(value=FromString.class, options={"int,int"}) final Closure<? extends Number> aGroovyTask) {return from(aRowNum, aHeads, (i, j) -> UT.Code.doubleValue(aGroovyTask.call(i, j)));}
-    public static Table from(int aRowNum, int aColNum, @ClosureParams(value=FromString.class, options={"int,int"}) final Closure<? extends Number> aGroovyTask) {return from(aRowNum, aColNum, (i, j) -> UT.Code.doubleValue(aGroovyTask.call(i, j)));}
+    /// Groovy stuff
+    public static Table from(int aNumRows, String[] aHeads, @ClosureParams(value=FromString.class, options={"int,int"}) final Closure<? extends Number> aGroovyTask) {
+        return from(aNumRows, aHeads, (i, j) -> UT.Code.doubleValue(aGroovyTask.call(i, j)));
+    }
+    public static Table from(int aNumRows, Collection<? extends CharSequence> aHeads, @ClosureParams(value=FromString.class, options={"int,int"}) final Closure<? extends Number> aGroovyTask) {
+        return from(aNumRows, aHeads, (i, j) -> UT.Code.doubleValue(aGroovyTask.call(i, j)));
+    }
+    public static Table from(int aNumRows, int aNumCols, @ClosureParams(value=FromString.class, options={"int,int"}) final Closure<? extends Number> aGroovyTask) {
+        return from(aNumRows, aNumCols, (i, j) -> UT.Code.doubleValue(aGroovyTask.call(i, j)));
+    }
+    
+    /// python stuff
+    public static Table from_compat(int aNumRows, String[] aHeads, IMatrixGetter aDataGetter) {return from(aNumRows, aHeads, aDataGetter);}
+    public static Table from_compat(int aNumRows, Collection<? extends CharSequence> aHeads, IMatrixGetter aDataGetter) {return from(aNumRows, aHeads, aDataGetter);}
+    public static Table from_compat(int aNumRows, int aNumCols, IMatrixGetter aDataGetter) {return from(aNumRows, aNumCols, aDataGetter);}
+    public static Table from_compat(IMatrix aData, String... aHeads) {return from(aData, aHeads);}
+    public static Table from_compat(IMatrix aData) {return from(aData);}
+    public static Table from_compat(ITable aTable) {return from(aTable);}
+    public static Table from_compat(Collection<?> aRows, String... aHeads) {return from(aRows, aHeads);}
+    public static Table from_compat(Collection<?> aRows) {return from(aRows);}
+    public static Table from_compat(int aNumRows, String[] aHeads, PyCallable aPyCallable) throws JepException {
+        return from(aNumRows, aHeads, (i, j) -> UT.Code.doubleValue(aPyCallable.callAs(Number.class, i, j)));
+    }
+    public static Table from_compat(int aNumRows, Collection<? extends CharSequence> aHeads, PyCallable aPyCallable) throws JepException {
+        return from(aNumRows, aHeads, (i, j) -> UT.Code.doubleValue(aPyCallable.callAs(Number.class, i, j)));
+    }
+    public static Table from_compat(int aNumRows, int aNumCols, PyCallable aPyCallable) throws JepException {
+        return from(aNumRows, aNumCols, (i, j) -> UT.Code.doubleValue(aPyCallable.callAs(Number.class, i, j)));
+    }
     
     public static Table from(Collection<?> aRows, String... aHeads) {return fromRows(aRows, aHeads);}
     public static Table from(Collection<?> aRows) {return fromRows(aRows);}
@@ -68,57 +95,57 @@ public class Tables {
         return rTable;
     }
     public static Table fromRows(Collection<?> aRows) {
-        int tColNum;
+        int tNumCols;
         Object tFirst = UT.Code.first(aRows);
         if (tFirst instanceof Collection) {
-            tColNum = ((Collection<?>)tFirst).size();
+            tNumCols = ((Collection<?>)tFirst).size();
         } else
         if (tFirst instanceof IVector) {
-            tColNum = ((IVector)tFirst).size();
+            tNumCols = ((IVector)tFirst).size();
         } else
         if (tFirst instanceof double[]) {
-            tColNum = ((double[])tFirst).length;
+            tNumCols = ((double[])tFirst).length;
         } else {
             throw new IllegalArgumentException("Type of Row Must be Collection<? extends Number>, IVector or double[]");
         }
-        Table rTable = zeros(aRows.size(), tColNum);
+        Table rTable = zeros(aRows.size(), tNumCols);
         rTable.asMatrix().fillWithRows(aRows);
         return rTable;
     }
     public static Table fromCols(Collection<?> aCols, String... aHeads) {
         if (aHeads==null || aHeads.length==0) return fromCols(aCols);
-        int tRowNum;
+        int tNumRows;
         Object tFirst = UT.Code.first(aCols);
         if (tFirst instanceof Collection) {
-            tRowNum = ((Collection<?>)tFirst).size();
+            tNumRows = ((Collection<?>)tFirst).size();
         } else
         if (tFirst instanceof IVector) {
-            tRowNum = ((IVector)tFirst).size();
+            tNumRows = ((IVector)tFirst).size();
         } else
         if (tFirst instanceof double[]) {
-            tRowNum = ((double[])tFirst).length;
+            tNumRows = ((double[])tFirst).length;
         } else {
             throw new IllegalArgumentException("Type of Column Must be Collection<? extends Number>, IVector or double[]");
         }
-        Table rTable = zeros(tRowNum, aHeads);
+        Table rTable = zeros(tNumRows, aHeads);
         rTable.asMatrix().fillWithCols(aCols);
         return rTable;
     }
     public static Table fromCols(Collection<?> aCols) {
-        int tRowNum;
+        int tNumRows;
         Object tFirst = UT.Code.first(aCols);
         if (tFirst instanceof Collection) {
-            tRowNum = ((Collection<?>)tFirst).size();
+            tNumRows = ((Collection<?>)tFirst).size();
         } else
         if (tFirst instanceof IVector) {
-            tRowNum = ((IVector)tFirst).size();
+            tNumRows = ((IVector)tFirst).size();
         } else
         if (tFirst instanceof double[]) {
-            tRowNum = ((double[])tFirst).length;
+            tNumRows = ((double[])tFirst).length;
         } else {
             throw new IllegalArgumentException("Type of Column Must be Collection<? extends Number>, IVector or double[]");
         }
-        Table rTable = zeros(tRowNum, aCols.size());
+        Table rTable = zeros(tNumRows, aCols.size());
         rTable.asMatrix().fillWithCols(aCols);
         return rTable;
     }

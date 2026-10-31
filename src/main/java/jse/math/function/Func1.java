@@ -63,7 +63,15 @@ public class Func1 {
         return rFunc;
     }
     
-    
+    /// python stuff
+    public static ConstBoundFunc1 from_compat(double aX0, double aDx, int aNx, IFunc1Subs aFunc1Subs) {return from(aX0, aDx, aNx, aFunc1Subs);}
+    public static ConstBoundFunc1 from_compat(double aX0, double aDx, int aNx, Iterable<? extends Number> aList) {return from(aX0, aDx, aNx, aList);}
+    public static ConstBoundFunc1 from_compat(double aX0, double aDx, Collection<? extends Number> aList) {return from(aX0, aDx, aList);}
+    public static ConstBoundFunc1 from_compat(double aX0, double aDx, double[] aData) {return from(aX0, aDx, aData);}
+    public static ConstBoundFunc1 from_compat(double aX0, double aDx, IVector aVector) {return from(aX0, aDx, aVector);}
+    public static UnequalIntervalFunc1 from_compat(int aNx, IVectorGetter aXGetter, IFunc1Subs aFunc1Subs) {return from(aNx, aXGetter, aFunc1Subs);}
+    public static UnequalIntervalFunc1 from_compat(IVector aX, IFunc1Subs aFunc1Subs) {return from(aX, aFunc1Subs);}
+    public static UnequalIntervalFunc1 from_compat(IVector aX, IVector aF) {return from(aX, aF);}
     
     /**
      * Get the Dirac Delta function δ(x-mu) in the Gaussian form,
