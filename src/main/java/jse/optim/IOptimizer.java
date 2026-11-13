@@ -12,7 +12,7 @@ import org.jetbrains.annotations.ApiStatus;
 public interface IOptimizer {
     @FunctionalInterface interface ILossFunc {double call();}
     @FunctionalInterface interface ILossFuncGrad {double call(Vector rGrad);}
-    @FunctionalInterface interface ILogPrinter {void call(int aStep, int aLineSearchStep, double aLoss, boolean aPrintLog);}
+    @FunctionalInterface interface ILogPrinter {void call(int aStep, boolean aLastStep, int aLineSearchStep, double aLoss, boolean aPrintLog);}
     @FunctionalInterface interface IBreakChecker {boolean call(int aStep, double aLoss, double aLastLoss, Vector aParameterStep);}
     
     /**

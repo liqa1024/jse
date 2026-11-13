@@ -824,7 +824,7 @@ public class TrainerNNAP implements IHasSymbol, ISavable, AutoCloseable {
         .setParameterUpdater(mNNAP::updateParameters)
         .setLossFunc(() -> calLossDetail(false, mLossDetail))
         .setLossFuncGrad(grad -> calLoss(false, false, mLossDetail, grad))
-        .setLogPrinter((step, lineSearchStep, loss, printLog) -> {
+        .setLogPrinter((step, lastStep, lineSearchStep, loss, printLog) -> {
             mStep = step;
             mEpoch = step / mStepsPerEpoch;
             int tStepIdx = step % mStepsPerEpoch;

@@ -219,8 +219,11 @@ public abstract class AbstractOptimizer implements IOptimizer {
                 applyStep(step);
                 tLineSearchStep = 0;
             }
-            printLog(step, tLineSearchStep, tLoss, aPrintLog);
-            if (checkBreak(step, tLoss, oLoss, mParameterStep)) break;
+            if (checkBreak(step, tLoss, oLoss, mParameterStep)) {
+                printLog(step, true, tLineSearchStep, tLoss, aPrintLog);
+                break;
+            }
+            printLog(step, step==(aMaxStep-1), tLineSearchStep, tLoss, aPrintLog);
             oLoss = tLoss;
         }
     }
@@ -331,20 +334,33 @@ public abstract class AbstractOptimizer implements IOptimizer {
         updateParameter();
         invalidLoss();
     }
+    
+    private boolean isLogStep_(int aStep) {
+        // 0, 1, 2, 5, 10, 20, 50, 100, ...
+        if (aStep < 0) return false;
+        if (aStep == 0) return true;
+        // 去除末尾 0 来判断
+        while ((aStep%10) == 0) {
+            aStep /= 10;
+        }
+        return aStep==1 || aStep==2 || aStep==5;
+    }
     /**
      * 打印输出，重写实现自定义的打印需求
      * @param aStep 当前的迭代步数
+     * @param aLastStep 是否是最后的一个迭代步数
      * @param aLineSearchStep 当前步进行的线搜索步数
      * @param aLoss 当前的 loss 值
      * @param aPrintLog 是否进行打印，作为参数传入确保无论如何一定会调用
      */
-    protected void printLog(int aStep, int aLineSearchStep, double aLoss, boolean aPrintLog) {
+    protected void printLog(int aStep, boolean aLastStep, int aLineSearchStep, double aLoss, boolean aPrintLog) {
         if (mLogPrinter != null) {
-            mLogPrinter.call(aStep, aLineSearchStep, aLoss, aPrintLog);
+            mLogPrinter.call(aStep, aLastStep, aLineSearchStep, aLoss, aPrintLog);
             return;
         }
         if (!aPrintLog) return;
         if (aStep == 0) System.out.printf("%12s %12s %18s %12s\n", "step", "time", "loss", "max_step");
+        if (!aLastStep && !isLogStep_(aStep)) return;
         double tMaxStep = 0.0;
         final int tSize = mParameterStep.size();
         for (int i = 0; i < tSize; ++i) {
