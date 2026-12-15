@@ -216,6 +216,24 @@ public class IO {
             return UNICODE_SUPPORT ? ("\u001b[1m"+ aStr +"\u001b[0m") : aStr;
         }
         /**
+         * 将输入的字符串变暗，如果没有 {@link Conf#UNICODE_SUPPORT}
+         * 则不会进行任何操作
+         * @param aStr 输入字符串
+         * @return 用于打印变暗的字符串
+         */
+        public static String dim(String aStr) {
+            return UNICODE_SUPPORT ? ("\u001b[2m"+ aStr +"\u001b[0m") : aStr;
+        }
+        /**
+         * 将输入的字符串反色，如果没有 {@link Conf#UNICODE_SUPPORT}
+         * 则不会进行任何操作
+         * @param aStr 输入字符串
+         * @return 用于打印反色的字符串
+         */
+        public static String invert(String aStr) {
+            return UNICODE_SUPPORT ? ("\u001b[7m"+ aStr +"\u001b[0m") : aStr;
+        }
+        /**
          * 将输入的字符串改为红色，如果没有 {@link Conf#UNICODE_SUPPORT}
          * 则不会进行任何操作
          * @param aStr 输入字符串
