@@ -17,9 +17,9 @@ JSE_URL="https://github.com/liqa1024/jse/releases/download/v${JSE_VERSION}/${JSE
 
 JAVA_REQUIRED="21"
 JDK_VENDOR="Oracle"
-JDK_VERSION="21"
+JDK_VERSION="21.0.12.1"
 JDK_PKG_NAME="jdk-${JDK_VERSION}_linux-x64_bin.tar.gz"
-JDK_URL="https://download.oracle.com/java/${JDK_VERSION}/latest/${JDK_PKG_NAME}"
+JDK_URL="https://download.oracle.com/java/21/archive/${JDK_PKG_NAME}"
 
 BASHRC="${HOME}/.bashrc"
 CACHE_DIR="${HOME}/.cache/jse-getter"
