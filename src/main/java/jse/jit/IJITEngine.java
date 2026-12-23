@@ -4,7 +4,7 @@ import jse.clib.CLibException;
 import org.intellij.lang.annotations.Language;
 
 public interface IJITEngine extends AutoCloseable {
-    /** 完全关闭 jit 的优化，主要用于调试或需要精确结果而不是速度 */
+    /** 完全关闭 jit 的优化，主要用于调试或需要精确数值结果 */
     int OPTIM_NONE = -1;
     /** 兼容性的 jit 的优化，只开启 fmath，理论上保持相同的跨机器兼容性 */
     int OPTIM_COMPAT = 0;

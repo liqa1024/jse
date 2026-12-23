@@ -65,7 +65,7 @@ public class NNAP extends AbstractPairPotential {
          * 自定义构建 nnap 时的优化等级，
          * 默认会使用 BASE 优化
          */
-        public static int OPTIM_LEVEL = OS.envI("JSE_NNAP_OPTIM_LEVEL", IJITEngine.OPTIM_BASE);
+        public static int OPTIM_LEVEL = OS.envI("JSE_NNAP_OPTIM_LEVEL", jse.code.Conf.JIT_OPTIM_LEVEL);
         /**
          * 设置 NNAP 内部计算的默认精度，默认为 {@code double}，
          * 仅对 cpu 情况有效

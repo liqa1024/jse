@@ -143,7 +143,7 @@ public class SimpleJIT {
         protected @Nullable IDirIniter mSrcDirIniter = null;
         protected @Nullable String mCmakeCxxCompiler = null, mCmakeCxxFlags = null;
         protected final Map<String, String> mCmakeSettings = new LinkedHashMap<>();
-        protected int mOptimLevel = OPTIM_BASE;
+        protected int mOptimLevel = jse.code.Conf.JIT_OPTIM_LEVEL;
         private final SourceScanner mScanner = new SourceScanner(JIT_FUNC_MARKER);
         
         /// jit engins stuffs

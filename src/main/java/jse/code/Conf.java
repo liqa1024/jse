@@ -1,5 +1,6 @@
 package jse.code;
 
+import jse.jit.IJITEngine;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -289,6 +290,17 @@ public class Conf {
      * 也可使用环境变量 {@code JSE_VERSION_MASK} 来设置
      */
     public static int VERSION_MASK = OS.envI("JSE_VERSION_MASK", 0);
+    /**
+     * 控制默认的 jit 使用的优化等级;
+     * 默认为 {@link IJITEngine#OPTIM_BASE} 会开启基本的 native
+     * 优化，有时会考虑切换为 {@link IJITEngine#OPTIM_COMPAT}
+     * 从而保证跨机器兼容性
+     * <p>
+     * 默认为 {@code 1}
+     * <p>
+     * 也可使用环境变量 {@code JSE_JIT_OPTIM_LEVEL} 来设置
+     */
+    public static int JIT_OPTIM_LEVEL = OS.envI("JSE_JIT_OPTIM_LEVEL", IJITEngine.OPTIM_BASE);
     /**
      * 是否使用 {@link jse.clib.MiMalloc} 来加速 c 的内存分配，这对于 java 数组和 c 数组的转换很有效；
      * 这只控制全局的默认行为，如果子项的 JNI 库有设置 {@code USE_MIMALLOC} 相关值将会覆盖此设置。

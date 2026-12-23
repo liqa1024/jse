@@ -86,7 +86,7 @@ public class NEP extends AbstractPairPotential {
          * 自定义构建 nep 时的优化等级，
          * 默认会使用 BASE 优化
          */
-        public static int OPTIM_LEVEL = OS.envI("JSE_NEP_OPTIM_LEVEL", IJITEngine.OPTIM_BASE);
+        public static int OPTIM_LEVEL = OS.envI("JSE_NEP_OPTIM_LEVEL", jse.code.Conf.JIT_OPTIM_LEVEL);
         /**
          * 设置 nep 内部计算的默认精度，默认为 double
          */
