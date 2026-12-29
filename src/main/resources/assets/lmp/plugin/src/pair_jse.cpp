@@ -231,6 +231,9 @@ jint PairJSE::atomNghost() {
 jint PairJSE::atomNmax() {
     return (jint) atom->nmax;
 }
+jint PairJSE::domainDimension() {
+    return domain->dimension;
+}
 jboolean PairJSE::domainBoxExist() {
     return domain->box_exist ? JNI_TRUE : JNI_FALSE;
 }

@@ -347,6 +347,9 @@ public class LmpPlugin {
         public final int atomNmax() {return atomNmax0(mPairPtr);}
         private native static int atomNmax0(long aPairPtr);
         
+        public final int domainDimension() {return domainDimension0(mPairPtr);}
+        private native static int domainDimension0(long aPairPtr);
+        
         public final boolean domainBoxExist() {return domainBoxExist0(mPairPtr);}
         private native static boolean domainBoxExist0(long aPairPtr);
         
@@ -669,6 +672,12 @@ public class LmpPlugin {
         public final void setVirialPeratomFlag(boolean aFlag) {setVirialPeratomFlag0(mFixPtr, aFlag);}
         private native static void setVirialPeratomFlag0(long aFixPtr, boolean aFlag);
         
+        public final void setEcoupleFlag(boolean aFlag) {setEcoupleFlag0(mFixPtr, aFlag);}
+        private native static void setEcoupleFlag0(long aFixPtr, boolean aFlag);
+        
+        public final void setTimeIntegrate(boolean aFlag) {setTimeIntegrate0(mFixPtr, aFlag);}
+        private native static void setTimeIntegrate0(long aFixPtr, boolean aFlag);
+        
         public final void setTimeDepend(boolean aFlag) {setTimeDepend0(mFixPtr, aFlag);}
         private native static void setTimeDepend0(long aFixPtr, boolean aFlag);
         
@@ -830,6 +839,9 @@ public class LmpPlugin {
         
         public final int atomNghost() {return atomNghost0(mFixPtr);}
         private native static int atomNghost0(long aFixPtr);
+        
+        public final int domainDimension() {return domainDimension0(mFixPtr);}
+        private native static int domainDimension0(long aFixPtr);
         
         public final boolean domainBoxExist() {return domainBoxExist0(mFixPtr);}
         private native static boolean domainBoxExist0(long aFixPtr);

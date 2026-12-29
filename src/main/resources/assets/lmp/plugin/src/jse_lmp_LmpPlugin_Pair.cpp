@@ -97,6 +97,9 @@ JNIEXPORT jint JNICALL Java_jse_lmp_LmpPlugin_00024Pair_atomNmax0(JNIEnv *aEnv, 
 JNIEXPORT jboolean JNICALL Java_jse_lmp_LmpPlugin_00024Pair_domainBoxExist0(JNIEnv *aEnv, jclass aClazz, jlong aPairPtr) {
     return ((PairJSE *)(intptr_t)aPairPtr)->domainBoxExist();
 }
+JNIEXPORT jint JNICALL Java_jse_lmp_LmpPlugin_00024Pair_domainDimension0(JNIEnv *aEnv, jclass aClazz, jlong aPairPtr) {
+    return ((PairJSE *)(intptr_t)aPairPtr)->domainDimension();
+}
 JNIEXPORT void JNICALL Java_jse_lmp_LmpPlugin_00024Pair_domainInit0(JNIEnv *aEnv, jclass aClazz, jlong aPairPtr) {
     ((PairJSE *)(intptr_t)aPairPtr)->domainInit();
 }

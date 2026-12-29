@@ -247,6 +247,14 @@ JNIEXPORT jint JNICALL Java_jse_lmp_LmpPlugin_00024Pair_atomNmax0
 
 /*
  * Class:     jse_lmp_LmpPlugin_Pair
+ * Method:    domainDimension0
+ * Signature: (J)I
+ */
+JNIEXPORT jint JNICALL Java_jse_lmp_LmpPlugin_00024Pair_domainDimension0
+  (JNIEnv *, jclass, jlong);
+
+/*
+ * Class:     jse_lmp_LmpPlugin_Pair
  * Method:    domainBoxExist0
  * Signature: (J)Z
  */

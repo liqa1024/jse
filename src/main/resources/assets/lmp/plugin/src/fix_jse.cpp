@@ -236,6 +236,12 @@ void FixJSE::setVirialGlobalFlag(jboolean flag) {
 void FixJSE::setVirialPeratomFlag(jboolean flag) {
     virial_peratom_flag = flag ? 1 : 0;
 }
+void FixJSE::setEcoupleFlag(jboolean flag) {
+    ecouple_flag = flag ? 1 : 0;
+}
+void FixJSE::setTimeIntegrate(jboolean flag) {
+    time_integrate = flag ? 1 : 0;
+}
 void FixJSE::setTimeDepend(jboolean flag) {
     time_depend = flag ? 1 : 0;
 }
@@ -380,6 +386,9 @@ jint FixJSE::atomNghost() {
 }
 jint FixJSE::atomNmax() {
     return (jint) atom->nmax;
+}
+jint FixJSE::domainDimension() {
+    return domain->dimension;
 }
 jboolean FixJSE::domainBoxExist() {
     return domain->box_exist ? JNI_TRUE : JNI_FALSE;

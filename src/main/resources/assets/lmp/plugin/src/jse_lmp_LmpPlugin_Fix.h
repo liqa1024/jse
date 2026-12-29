@@ -145,6 +145,22 @@ JNIEXPORT void JNICALL Java_jse_lmp_LmpPlugin_00024Fix_setVirialPeratomFlag0
 
 /*
  * Class:     jse_lmp_LmpPlugin_Fix
+ * Method:    setEcoupleFlag0
+ * Signature: (JZ)V
+ */
+JNIEXPORT void JNICALL Java_jse_lmp_LmpPlugin_00024Fix_setEcoupleFlag0
+  (JNIEnv *, jclass, jlong, jboolean);
+
+/*
+ * Class:     jse_lmp_LmpPlugin_Fix
+ * Method:    setTimeIntegrate0
+ * Signature: (JZ)V
+ */
+JNIEXPORT void JNICALL Java_jse_lmp_LmpPlugin_00024Fix_setTimeIntegrate0
+  (JNIEnv *, jclass, jlong, jboolean);
+
+/*
+ * Class:     jse_lmp_LmpPlugin_Fix
  * Method:    setTimeDepend0
  * Signature: (JZ)V
  */
@@ -517,6 +533,14 @@ JNIEXPORT jint JNICALL Java_jse_lmp_LmpPlugin_00024Fix_atomNmax0
  * Signature: (J)I
  */
 JNIEXPORT jint JNICALL Java_jse_lmp_LmpPlugin_00024Fix_atomNghost0
+  (JNIEnv *, jclass, jlong);
+
+/*
+ * Class:     jse_lmp_LmpPlugin_Fix
+ * Method:    domainDimension0
+ * Signature: (J)I
+ */
+JNIEXPORT jint JNICALL Java_jse_lmp_LmpPlugin_00024Fix_domainDimension0
   (JNIEnv *, jclass, jlong);
 
 /*

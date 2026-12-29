@@ -37,6 +37,12 @@ JNIEXPORT void JNICALL Java_jse_lmp_LmpPlugin_00024Fix_setVirialGlobalFlag0(JNIE
 JNIEXPORT void JNICALL Java_jse_lmp_LmpPlugin_00024Fix_setVirialPeratomFlag0(JNIEnv *aEnv, jclass aClazz, jlong aFixPtr, jboolean aFlag) {
     ((FixJSE *)(intptr_t)aFixPtr)->setVirialPeratomFlag(aFlag);
 }
+JNIEXPORT void JNICALL Java_jse_lmp_LmpPlugin_00024Fix_setEcoupleFlag0(JNIEnv *aEnv, jclass aClazz, jlong aFixPtr, jboolean aFlag) {
+    ((FixJSE *)(intptr_t)aFixPtr)->setEcoupleFlag(aFlag);
+}
+JNIEXPORT void JNICALL Java_jse_lmp_LmpPlugin_00024Fix_setTimeIntegrate0(JNIEnv *aEnv, jclass aClazz, jlong aFixPtr, jboolean aFlag) {
+    ((FixJSE *)(intptr_t)aFixPtr)->setTimeIntegrate(aFlag);
+}
 JNIEXPORT void JNICALL Java_jse_lmp_LmpPlugin_00024Fix_setTimeDepend0(JNIEnv *aEnv, jclass aClazz, jlong aFixPtr, jboolean aFlag) {
     ((FixJSE *)(intptr_t)aFixPtr)->setTimeDepend(aFlag);
 }
@@ -177,6 +183,9 @@ JNIEXPORT jint JNICALL Java_jse_lmp_LmpPlugin_00024Fix_atomNmax0(JNIEnv *aEnv, j
 }
 JNIEXPORT jint JNICALL Java_jse_lmp_LmpPlugin_00024Fix_atomNghost0(JNIEnv *aEnv, jclass aClazz, jlong aFixPtr) {
     return ((FixJSE *)(intptr_t)aFixPtr)->atomNghost();
+}
+JNIEXPORT jint JNICALL Java_jse_lmp_LmpPlugin_00024Fix_domainDimension0(JNIEnv *aEnv, jclass aClazz, jlong aFixPtr) {
+    return ((FixJSE *)(intptr_t)aFixPtr)->domainDimension();
 }
 JNIEXPORT jboolean JNICALL Java_jse_lmp_LmpPlugin_00024Fix_domainBoxExist0(JNIEnv *aEnv, jclass aClazz, jlong aFixPtr) {
     return ((FixJSE *)(intptr_t)aFixPtr)->domainBoxExist();

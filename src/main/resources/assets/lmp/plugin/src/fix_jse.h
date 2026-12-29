@@ -65,6 +65,8 @@ public:
     void setEnergyPeratomFlag(jboolean);
     void setVirialGlobalFlag(jboolean);
     void setVirialPeratomFlag(jboolean);
+    void setEcoupleFlag(jboolean);
+    void setTimeIntegrate(jboolean);
     void setTimeDepend(jboolean);
     void setDynamicGroupAllow(jboolean);
     void setScalarFlag(jboolean);
@@ -113,6 +115,7 @@ public:
     jint atomNlocal();
     jint atomNghost();
     jint atomNmax();
+    jint domainDimension();
     jboolean domainBoxExist();
     void domainInit();
     jlong domainPeriodicity();

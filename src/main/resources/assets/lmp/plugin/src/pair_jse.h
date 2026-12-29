@@ -65,6 +65,7 @@ public:
     jint atomNlocal();
     jint atomNghost();
     jint atomNmax();
+    jint domainDimension();
     jboolean domainBoxExist();
     void domainInit();
     jlong domainPeriodicity();
