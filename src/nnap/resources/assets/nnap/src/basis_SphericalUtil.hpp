@@ -153,10 +153,24 @@ static NNAP_DEVICE NNAP_HOST void calYPthetaPphi_(flt_t *rYPtheta, flt_t *rYPphi
     if (LMAX==__NNAPGENS_X__) return;
 // <<< NNAPGEN REPEAT 0..12
 }
+/**
+ * At the poles (dx = dy = 0) phi is undefined, but the gradient of Y is not zero.
+ * With cosPhi = 1, sinPhi = 0 the theta term only gives dY/dx, so here we store
+ * dY/dtheta at phi = pi/2 in YPphi to get dY/dy, which is nonzero only for m = -1
+ * and equal to dY/dtheta of m = 1 at phi = 0. This requires phiPy = cosTheta/dis.
+ */
+template <int LMAX>
+static NNAP_DEVICE NNAP_HOST void calYPphiPole_(flt_t *rYPphi, flt_t *aYPtheta) noexcept {
+    constexpr int tLMAll = (LMAX+1)*(LMAX+1);
+    fill<tLMAll>(rYPphi, ZERO);
+    for (int l = 1; l <= LMAX; ++l) {
+        const int tIdx = l*l + l;
+        rYPphi[tIdx-1] = aYPtheta[tIdx+1];
+    }
+}
 template <int LMAX>
 static NNAP_DEVICE NNAP_HOST void calYPthetaPphi(flt_t *rYPtheta, flt_t *rYPphi, flt_t *aY, flt_t aDx, flt_t aDy, flt_t aDz, flt_t aDis,
                                                  flt_t &rThetaPx, flt_t &rThetaPy, flt_t &rThetaPz, flt_t &rPhiPx, flt_t &rPhiPy) noexcept {
-    constexpr int tLMAll = (LMAX+1)*(LMAX+1);
     const flt_t dxy = nnap_sqrt(aDx*aDx + aDy*aDy);
     const flt_t cosTheta = aDz / aDis;
     const flt_t sinTheta = dxy / aDis;
@@ -172,13 +186,13 @@ static NNAP_DEVICE NNAP_HOST void calYPthetaPphi(flt_t *rYPtheta, flt_t *rYPphi,
     calYPthetaPphi_<LMAX>(rYPtheta, rYPphi, aY, cosPhi, sinPhi);
     if (dxyCloseZero) {
         // fix singularity
-        fill<tLMAll>(rYPphi, ZERO);
+        calYPphiPole_<LMAX>(rYPphi, rYPtheta);
     }
     rThetaPx =  cosTheta*cosPhi/aDis;
     rThetaPy =  cosTheta*sinPhi/aDis;
     rThetaPz = -sinTheta/aDis;
     rPhiPx = dxyCloseZero ? ZERO : (-sinPhi/dxy);
-    rPhiPy = dxyCloseZero ? ZERO : ( cosPhi/dxy);
+    rPhiPy = dxyCloseZero ? (cosTheta/aDis) : (cosPhi/dxy);
 }
 
 
@@ -205,7 +219,6 @@ static NNAP_DEVICE void calYPthetaPphiGpu_(flt_t *rYPtheta, flt_t *aY_rYPphi, fl
 template <int LMAX>
 static NNAP_DEVICE void calYPthetaPphiGpu(flt_t *rYPtheta, flt_t *aY_rYPphi, flt_t aDx, flt_t aDy, flt_t aDz, flt_t aDis,
                                           flt_t &rThetaPx, flt_t &rThetaPy, flt_t &rThetaPz, flt_t &rPhiPx, flt_t &rPhiPy) noexcept {
-    constexpr int tLMAll = (LMAX+1)*(LMAX+1);
     const flt_t dxy = nnap_sqrt(aDx*aDx + aDy*aDy);
     const flt_t cosTheta = aDz / aDis;
     const flt_t sinTheta = dxy / aDis;
@@ -221,13 +234,13 @@ static NNAP_DEVICE void calYPthetaPphiGpu(flt_t *rYPtheta, flt_t *aY_rYPphi, flt
     calYPthetaPphiGpu_<LMAX>(rYPtheta, aY_rYPphi, cosPhi, sinPhi);
     if (dxyCloseZero) {
         // fix singularity
-        fill<tLMAll>(aY_rYPphi, ZERO);
+        calYPphiPole_<LMAX>(aY_rYPphi, rYPtheta);
     }
     rThetaPx =  cosTheta*cosPhi/aDis;
     rThetaPy =  cosTheta*sinPhi/aDis;
     rThetaPz = -sinTheta/aDis;
     rPhiPx = dxyCloseZero ? ZERO : (-sinPhi/dxy);
-    rPhiPy = dxyCloseZero ? ZERO : ( cosPhi/dxy);
+    rPhiPy = dxyCloseZero ? (cosTheta/aDis) : (cosPhi/dxy);
 }
 
 
@@ -250,7 +263,7 @@ static inline NNAP_DEVICE NNAP_HOST void calthetaPhiPxyz(flt_t aDx, flt_t aDy, f
     rThetaPy =  cosTheta*sinPhi/aDis;
     rThetaPz = -sinTheta/aDis;
     rPhiPx = dxyCloseZero ? ZERO : (-sinPhi/dxy);
-    rPhiPy = dxyCloseZero ? ZERO : ( cosPhi/dxy);
+    rPhiPy = dxyCloseZero ? (cosTheta/aDis) : (cosPhi/dxy);
 }
 
 
