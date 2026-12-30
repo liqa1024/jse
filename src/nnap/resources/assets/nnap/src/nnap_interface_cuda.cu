@@ -9,16 +9,18 @@
 
 namespace JSE_NNAP {
 
-static __global__ void initLammpsTypeKernel(int nlocalghost,
-        int *type, int *aLmpType2NNAPType) {
-    
+static __global__ void initLammpsTypeKernel(int nlocalghost, int *type, int *aLmpType2NNAPType) {
     const int i = (int)(blockIdx.x * blockDim.x + threadIdx.x);
     if (i >= nlocalghost) return;
-    
     type[i] = aLmpType2NNAPType[type[i]];
 }
+static __global__ void initGpumdTypeKernel(int nlocalghost, int *type) {
+    const int i = (int)(blockIdx.x * blockDim.x + threadIdx.x);
+    if (i >= nlocalghost) return;
+    type[i] = type[i] + 1; // GPUMD start from 0
+}
 
-static __global__ void initLammpsNeiKernel(int nlocal,
+static __global__ void initNeighborKernel(int nlocal,
         int *nmerges, int **mergeSorted,
         flt_t **cutsq, int *nlsize, int *nlidx,
         int *rMgNlSize, int *rMgNlIdx,
@@ -234,75 +236,38 @@ static void computeLammpsKernel_(int aGridSize, int aBlockSize,
     }
 }
 
-
-static __global__ void initGpumdNeiKernel(int number_of_particles, int N1, int N2,
-        const int *g_neighbor_number, const int *g_neighbor_list,
-        const float *nl_dx, const float *nl_dy, const float *nl_dz, const int *g_type,
-        const int *nmerges, const int **mergeSorted, const flt_t **cutsq,
-        flt_t *rBufNlDx, flt_t *rBufNlDy, flt_t *rBufNlDz, int *rBufNlType, int *rBufNlIdx,
-        int *rBufNeiNum) {
-    const int ii = (int)(blockIdx.x * blockDim.x + threadIdx.x + N1);
-    if (ii >= N2) return;
+static __global__ void computeGpumdKernel(int nlocal,
+        int *aMgNlSize, int *aMgNlIdx,
+        flt_t *posx, flt_t *posy, flt_t *posz, int *type, int *index,
+        double *g_fx, double *g_fy, double *g_fz, double *g_virial, double *g_potential,
+        flt_t *rGradNlDx, flt_t *rGradNlDy, flt_t *rGradNlDz,
+        flt_t **aFpHyperParam, flt_t **aFpParam, flt_t **aNormParam, flt_t **aNnParam) {
     
-    const int ctypeMM = g_type[ii]; // GPUMD start from 0
-    const int jnum = g_neighbor_number[ii];
-    const flt_t *cutsq_ = cutsq[ctypeMM];
-    const int nmerges_ = nmerges[ctypeMM];
-    const int *mergeSorted_ = mergeSorted[ctypeMM];
-    int tNeiNum = 0;
-    flt_t cutsqL = ZERO;
-    for (int kk = 0; kk < nmerges_; ++kk) {
-        const int k = mergeSorted_[kk];
-        const flt_t cutsqR = cutsq_[k];
-        for (int jj = 0; jj < jnum; ++jj) {
-            const int j = g_neighbor_list[(size_t)jj*number_of_particles + ii];
-            const flt_t delx = (flt_t)nl_dx[(size_t)jj*number_of_particles + ii];
-            const flt_t dely = (flt_t)nl_dy[(size_t)jj*number_of_particles + ii];
-            const flt_t delz = (flt_t)nl_dz[(size_t)jj*number_of_particles + ii];
-            const flt_t rsq = delx*delx + dely*dely + delz*delz;
-            if (rsq>=cutsqL && rsq<cutsqR) {
-                rBufNlDx[(size_t)tNeiNum*number_of_particles + ii] = delx;
-                rBufNlDy[(size_t)tNeiNum*number_of_particles + ii] = dely;
-                rBufNlDz[(size_t)tNeiNum*number_of_particles + ii] = delz;
-                rBufNlType[(size_t)tNeiNum*number_of_particles + ii] = g_type[j] + 1; // GPUMD start from 0
-                rBufNlIdx[(size_t)tNeiNum*number_of_particles + ii] = j;
-                ++tNeiNum;
-            }
-        }
-        rBufNeiNum[(k+1)*number_of_particles + ii] = tNeiNum;
-        cutsqL = cutsqR;
-    }
-    // total on k=0
-    rBufNeiNum[ii] = tNeiNum;
-}
-
-static __global__ void computeGpumdKernel(int number_of_particles, int N1, int N2,
-        flt_t *aBufNlDx, flt_t *aBufNlDy, flt_t *aBufNlDz, int *aBufNlType,
-        double *g_potential, int *aBufNeiNum, const int *g_type,
-        flt_t **aFpHyperParam, flt_t **aFpParam, flt_t **aNormParam, flt_t **aNnParam,
-        flt_t *rBufGradNlDx, flt_t *rBufGradNlDy, flt_t *rBufGradNlDz) {
-    const int ii = (int)(blockIdx.x * blockDim.x + threadIdx.x + N1);
-    if (ii >= N2) return;
+    const int i = (int)(blockIdx.x * blockDim.x + threadIdx.x);
+    if (i >= nlocal) return;
     
-    const int ctype = g_type[ii] + 1; // GPUMD start from 0
-    const int tNeiNum = aBufNeiNum[ii];
+    const int ctype = type[i];
+    const int tNlSize = aMgNlSize[i];
+    
     // manual clear required for backward in force
-    flt_t rEng = ZERO;
-    for (int jj = 0; jj < tNeiNum; ++jj) {
-        rBufGradNlDx[(size_t)jj*number_of_particles + ii] = ZERO;
-        rBufGradNlDy[(size_t)jj*number_of_particles + ii] = ZERO;
-        rBufGradNlDz[(size_t)jj*number_of_particles + ii] = ZERO;
+    flt_t eng = ZERO;
+    for (int jj = 0; jj < tNlSize; ++jj) {
+        rGradNlDx[(size_t)jj*nlocal + i] = ZERO;
+        rGradNlDy[(size_t)jj*nlocal + i] = ZERO;
+        rGradNlDz[(size_t)jj*nlocal + i] = ZERO;
     }
+    
 // >>> NNAPGEN SWITCH
     flt_t rFpOrGradFp[__NNAPGENX_FP_SIZE__];
-    // fpForwardGpu<__NNAPGENS_ctype__>(number_of_particles, ii,
-    //     aBufNlDx, aBufNlDy, aBufNlDz, aBufNlType, aBufNeiNum, ctype, rFpOrGradFp,
-    //     aFpHyperParam, aFpParam
-    // );
+    fpForwardGpu<__NNAPGENS_ctype__>(nlocal, i, ctype,
+        aMgNlSize, aMgNlIdx, rFpOrGradFp,
+        posx, posy, posz, type,
+        aFpHyperParam, aFpParam
+    );
     {
         flt_t rNnGradCache[__NNAPGENX_NN_SIZE_HB__];
         normedNnForwardGpu<__NNAPGENS_ctype__>(
-            ctype, &rEng, rFpOrGradFp,
+            ctype, &eng, rFpOrGradFp,
             aNormParam, aNnParam, rNnGradCache
         );
         // manual clear required for backward in force
@@ -312,55 +277,46 @@ static __global__ void computeGpumdKernel(int number_of_particles, int N1, int N
             aNormParam, aNnParam, rNnGradCache
         );
     }
-    // fpBackwardGpu<__NNAPGENS_ctype__>(number_of_particles, ii,
-    //     aBufNlDx, aBufNlDy, aBufNlDz, aBufNlType, aBufNeiNum, ctype, rFpOrGradFp,
-    //     rBufGradNlDx, rBufGradNlDy, rBufGradNlDz,
-    //     aFpHyperParam, aFpParam
-    // );
+    fpBackwardGpu<__NNAPGENS_ctype__>(nlocal, i, ctype,
+        aMgNlSize, aMgNlIdx, rFpOrGradFp,
+        posx, posy, posz, type,
+        rGradNlDx, rGradNlDy, rGradNlDz,
+        aFpHyperParam, aFpParam
+    );
 // <<< NNAPGEN SWITCH (ctype) [FP NN TYPE]
-    g_potential[ii] += rEng;
-}
-
-static __global__ void collectGpumdResultsKernel(int number_of_particles, int N1, int N2,
-        double *g_fx, double *g_fy, double *g_fz, double *g_virial,
-        const flt_t *aBufNlDx, const flt_t *aBufNlDy, const flt_t *aBufNlDz,
-        const int *aBufNlIdx, const int *aBufNeiNum,
-        const flt_t *rBufGradNlDx, const flt_t *rBufGradNlDy, const flt_t *rBufGradNlDz) {
-    const int ii = (int)(blockIdx.x * blockDim.x + threadIdx.x + N1);
-    if (ii >= N2) return;
     
-    const int tNeiNum = aBufNeiNum[ii];
+    g_potential[i] += eng;
     
-    flt_t f0x = ZERO;
-    flt_t f0y = ZERO;
-    flt_t f0z = ZERO;
-    for (int jj = 0; jj < tNeiNum; ++jj) {
-        const int j = aBufNlIdx[(size_t)jj*number_of_particles + ii];
-        const flt_t fx = rBufGradNlDx[(size_t)jj*number_of_particles + ii];
-        const flt_t fy = rBufGradNlDy[(size_t)jj*number_of_particles + ii];
-        const flt_t fz = rBufGradNlDz[(size_t)jj*number_of_particles + ii];
-        f0x += fx;
-        f0y += fy;
-        f0z += fz;
-        atomicAdd(g_fx + j, -fx);
-        atomicAdd(g_fy + j, -fy);
-        atomicAdd(g_fz + j, -fz);
-        const flt_t dx = aBufNlDx[(size_t)jj*number_of_particles + ii];
-        const flt_t dy = aBufNlDy[(size_t)jj*number_of_particles + ii];
-        const flt_t dz = aBufNlDz[(size_t)jj*number_of_particles + ii];
-        atomicAdd(g_virial + (0*number_of_particles + j), -dx*fx);
-        atomicAdd(g_virial + (1*number_of_particles + j), -dy*fy);
-        atomicAdd(g_virial + (2*number_of_particles + j), -dz*fz);
-        atomicAdd(g_virial + (3*number_of_particles + j), -dx*fy);
-        atomicAdd(g_virial + (4*number_of_particles + j), -dx*fz);
-        atomicAdd(g_virial + (5*number_of_particles + j), -dy*fz);
-        atomicAdd(g_virial + (6*number_of_particles + j), -dy*fx);
-        atomicAdd(g_virial + (7*number_of_particles + j), -dz*fx);
-        atomicAdd(g_virial + (8*number_of_particles + j), -dz*fy);
+    flt_t f0xi = ZERO, f0yi = ZERO, f0zi = ZERO;
+    const flt_t xi = posx[i];
+    const flt_t yi = posy[i];
+    const flt_t zi = posz[i];
+    for (int jj = 0; jj < tNlSize; ++jj) {
+        const int j = aMgNlIdx[(size_t)jj*nlocal + i];
+        const int ji = index[j];
+        const flt_t fxj = rGradNlDx[(size_t)jj*nlocal + i];
+        const flt_t fyj = rGradNlDy[(size_t)jj*nlocal + i];
+        const flt_t fzj = rGradNlDz[(size_t)jj*nlocal + i];
+        f0xi += fxj; f0yi += fyj; f0zi += fzj;
+        atomicAdd(g_fx + ji, -fxj);
+        atomicAdd(g_fy + ji, -fyj);
+        atomicAdd(g_fz + ji, -fzj);
+        const flt_t dx = posx[j] - xi;
+        const flt_t dy = posy[j] - yi;
+        const flt_t dz = posz[j] - zi;
+        atomicAdd(g_virial + (0*nlocal + ji), -dx*fxj);
+        atomicAdd(g_virial + (1*nlocal + ji), -dy*fyj);
+        atomicAdd(g_virial + (2*nlocal + ji), -dz*fzj);
+        atomicAdd(g_virial + (3*nlocal + ji), -dx*fyj);
+        atomicAdd(g_virial + (4*nlocal + ji), -dx*fzj);
+        atomicAdd(g_virial + (5*nlocal + ji), -dy*fzj);
+        atomicAdd(g_virial + (6*nlocal + ji), -dy*fxj);
+        atomicAdd(g_virial + (7*nlocal + ji), -dz*fxj);
+        atomicAdd(g_virial + (8*nlocal + ji), -dz*fyj);
     }
-    atomicAdd(g_fx + ii, f0x);
-    atomicAdd(g_fy + ii, f0y);
-    atomicAdd(g_fz + ii, f0z);
+    atomicAdd(g_fx + i, f0xi);
+    atomicAdd(g_fy + i, f0yi);
+    atomicAdd(g_fz + i, f0zi);
 }
 
 }
@@ -474,7 +430,7 @@ __jsefunc__ int jse_nnap_computeLammpsCuda(
     JSE_NNAP::initLammpsTypeKernel<<<tGridSizeLG, tBlockSize>>>(nlocal+nghost,
         type, aLmpType2NNAPType
     );
-    JSE_NNAP::initLammpsNeiKernel<<<tGridSize, tBlockSize>>>(nlocal,
+    JSE_NNAP::initNeighborKernel<<<tGridSize, tBlockSize>>>(nlocal,
         nmerges, mergeSorted,
         cutsq, nlsize, nlidx,
         rMgNlSize, rMgNlIdx,
@@ -493,36 +449,35 @@ __jsefunc__ int jse_nnap_computeLammpsCuda(
     return (int)cudaDeviceSynchronize();
 }
 
-__jsefunc__ int jse_nnap_computeGPUMD(
-    int number_of_particles, int N1, int N2,
-    const int *g_neighbor_number, const int *g_neighbor_list,
-    const float *nl_dx, const float *nl_dy, const float *nl_dz, const int *g_type,
-    const int *nmerges, const int **mergeSorted, const JSE_NNAP::flt_t **cutsq,
+__jsefunc__ int jse_nnap_computeGpumd(
+    int nlocal, int nghost,
+    JSE_NNAP::flt_t *posx, JSE_NNAP::flt_t *posy, JSE_NNAP::flt_t *posz, int *type, int *index,
+    int *nmerges, int **mergeSorted, JSE_NNAP::flt_t **cutsq, int *nlsize, int *nlidx,
     JSE_NNAP::flt_t **aFpHyperParam, JSE_NNAP::flt_t **aFpParam, JSE_NNAP::flt_t **aNnParam, JSE_NNAP::flt_t **aNormParam,
     double *g_fx, double *g_fy, double *g_fz, double *g_virial, double *g_potential,
-    JSE_NNAP::flt_t *rBufNlDx, JSE_NNAP::flt_t *rBufNlDy, JSE_NNAP::flt_t *rBufNlDz, int *rBufNlType, int *rBufNlIdx, int *rBufNeiNum,
-    JSE_NNAP::flt_t *rBufGradNlDx, JSE_NNAP::flt_t *rBufGradNlDy, JSE_NNAP::flt_t *rBufGradNlDz) {
+    JSE_NNAP::flt_t *rGradNlDx, JSE_NNAP::flt_t *rGradNlDy, JSE_NNAP::flt_t *rGradNlDz,
+    int *rMgNlSize, int *rMgNlIdx) {
     
+    /// begin compute here
     constexpr int tBlockSize = __NNAPGEN_CUDA_BLOCKSIZE__;
-    const int tGridSize = (N2 - N1 - 1) / tBlockSize + 1; // copy from gpumd
+    const int tGridSize = (nlocal + tBlockSize-1) / tBlockSize;
+    const int tGridSizeLG = (nlocal+nghost + tBlockSize-1) / tBlockSize;
     
-    JSE_NNAP::initGpumdNeiKernel<<<tGridSize, tBlockSize>>>(number_of_particles, N1, N2,
-        g_neighbor_number, g_neighbor_list,
-        nl_dx, nl_dy, nl_dz, g_type,
-        nmerges, mergeSorted, cutsq,
-        rBufNlDx, rBufNlDy, rBufNlDz, rBufNlType, rBufNlIdx,
-        rBufNeiNum
+    JSE_NNAP::initGpumdTypeKernel<<<tGridSizeLG, tBlockSize>>>(nlocal+nghost,
+        type
     );
-    JSE_NNAP::computeGpumdKernel<<<tGridSize, tBlockSize>>>(number_of_particles, N1, N2,
-        rBufNlDx, rBufNlDy, rBufNlDz, rBufNlType,
-        g_potential, rBufNeiNum, g_type,
-        aFpHyperParam, aFpParam, aNormParam, aNnParam,
-        rBufGradNlDx, rBufGradNlDy, rBufGradNlDz
+    JSE_NNAP::initNeighborKernel<<<tGridSize, tBlockSize>>>(nlocal,
+        nmerges, mergeSorted,
+        cutsq, nlsize, nlidx,
+        rMgNlSize, rMgNlIdx,
+        posx, posy, posz, type
     );
-    JSE_NNAP::collectGpumdResultsKernel<<<tGridSize, tBlockSize>>>(number_of_particles, N1, N2,
-        g_fx, g_fy, g_fz, g_virial,
-        rBufNlDx, rBufNlDy, rBufNlDz, rBufNlIdx, rBufNeiNum,
-        rBufGradNlDx, rBufGradNlDy, rBufGradNlDz
+    JSE_NNAP::computeGpumdKernel<<<tGridSize, tBlockSize>>>(nlocal,
+        rMgNlSize, rMgNlIdx,
+        posx, posy, posz, type, index,
+        g_fx, g_fy, g_fz, g_virial, g_potential,
+        rGradNlDx, rGradNlDy, rGradNlDz,
+        aFpHyperParam, aFpParam, aNormParam, aNnParam
     );
     
     return (int)cudaDeviceSynchronize();

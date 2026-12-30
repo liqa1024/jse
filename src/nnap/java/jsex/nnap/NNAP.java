@@ -420,7 +420,7 @@ public class NNAP extends AbstractPairPotential {
     private IJITMethod mForwardForceCollect = null, mBackwardForceCollect = null;
     // cuda stuff
     private IJITMethod mCuda2Lammps = null, mComputeLammpsCuda = null;
-    private IJITMethod mComputeGPUMD = null;
+    private IJITMethod mComputeGpumd = null;
     
     private void compileJIT_() throws Exception {
         if (isClosed()) throw new IllegalStateException("This NNAP is dead");
@@ -431,7 +431,7 @@ public class NNAP extends AbstractPairPotential {
             mJITEngine.compile();
             mCuda2Lammps = mJITEngine.findMethod("jse_nnap_cuda2lammps");
             mComputeLammpsCuda = mJITEngine.findMethod("jse_nnap_computeLammpsCuda");
-            mComputeGPUMD = mJITEngine.findMethod("jse_nnap_computeGPUMD");
+            mComputeGpumd = mJITEngine.findMethod("jse_nnap_computeGpumd");
         } else {
             mJITEngine = mNNAPGEN.initEngine(mSingle);
             mJITEngine.compile();
@@ -895,7 +895,7 @@ public class NNAP extends AbstractPairPotential {
     // cuda stuff
     private final AccumulatedTimer mCudaCopyTimer = new AccumulatedTimer(), mCudaComputeTimer = new AccumulatedTimer();
     public double cudaNlTime() {
-        return mCudaNlGetter.nlTime() + mCudaNlGetter.cellTime();
+        return mCudaNlGetter.ghostTime() + mCudaNlGetter.nlTime() + mCudaNlGetter.cellTime();
     }
     public double cudaCopyTime() {
         return mCudaCopyTimer.get() + mCudaNlGetter.copyTime();
@@ -943,7 +943,7 @@ public class NNAP extends AbstractPairPotential {
         mPtrMngTot.ensureCapacity(mCudaVatom1, (long)nlocalghost*9L);
         mPtrMngTot.ensureCapacity(mCudaMgNlSize, (long)nlocal*(mNMergesMax+1));
         // GPU 近邻列表构建
-        mCudaNlGetter.build(aPair);
+        mCudaNlGetter.buildLmp(aPair);
         // 近邻列表缓存向量长度规范
         final int tTotNlSize = nlocal*mCudaNlGetter.nlMax();
         mPtrMngTot.ensureCapacity(mCudaMgNlIdx, tTotNlSize);
@@ -974,7 +974,7 @@ public class NNAP extends AbstractPairPotential {
         tCode = mCuda2Lammps.invoke(
             nlocal, nghost, eflagEither?1:0, aPair.eflagAtom()?1:0, vflagEither?1:0, vflagAtom?1:0, cvflagAtom?1:0,
             aPair.atomF(), aPair.engVdwl(), aPair.eatom(), aPair.virial(), aPair.vatom(), aPair.cvatom(),
-            mCudaNlGetter.ilist(), mFltBuf, mCudaF, mCudaEatom0, mCudaVatom0, mCudaVatom1
+            mCudaNlGetter.ilistSort(), mFltBuf, mCudaF, mCudaEatom0, mCudaVatom0, mCudaVatom1
         );
         CudaCore.cudaExceptionCheck(tCode);
         mCudaCopyTimer.to();
@@ -985,42 +985,63 @@ public class NNAP extends AbstractPairPotential {
         if (mCudaGpumdInited) return;
         mCudaGpumdInited = true;
         
-//        mCudaBufNlSize = mPtrMngTot.newIntCudaPointer();
-//        mCudaBufNlFx = mPtrMngTot.newFloatCudaPointer();
-//        mCudaBufNlFy = mPtrMngTot.newFloatCudaPointer();
-//        mCudaBufNlFz = mPtrMngTot.newFloatCudaPointer();
+        mCudaMgNlSize = mPtrMngTot.newIntCudaPointer();
+        mCudaMgNlIdx = mPtrMngTot.newIntCudaPointer();
+        mCudaGradNlDx = mPtrMngTot.newFloatCudaPointer();
+        mCudaGradNlDy = mPtrMngTot.newFloatCudaPointer();
+        mCudaGradNlDz = mPtrMngTot.newFloatCudaPointer();
+        
+        // 由于只有 gpu，不再使用 cpu 的 ilist，且 gpumd 的 type 定义不同，因此这里简单处理不重新排序
+        mCudaNlGetter = new CudaNeighborListGetter(mRCutMax, false);
     }
+    void computeGpumd(int number_of_particles, boolean boxPrism, boolean pbcX, boolean pbcY, boolean pbcZ,
+                      double ax, double ay, double az, double bx, double by, double bz, double cx, double cy, double cz,
+                      long g_posx, long g_posy, long g_posz, long g_type,
+                      long g_fx, long g_fy, long g_fz,
+                      long g_virial, long g_potential) throws CudaException {
+        if (isClosed()) throw new IllegalStateException("This NNAP is dead");
+        if (!mCuda) throw new IllegalStateException();
+        // 由于存在实现变动，这里目前只考虑单 gpu 的简单情况确保兼容无责
+        
+        initGpumdDataCuda_();
+        // 常规缓存向量长度规范
+        mPtrMngTot.ensureCapacity(mCudaMgNlSize, (long)number_of_particles*(mNMergesMax+1));
+        // GPU 近邻列表构建
+        mCudaNlGetter.buildGpumd(
+            number_of_particles, boxPrism, pbcX, pbcY, pbcZ,
+            ax, ay, az, bx, by, bz, cx, cy, cz,
+            new DoubleCudaPointer(g_posx), new DoubleCudaPointer(g_posy),
+            new DoubleCudaPointer(g_posz), new IntCudaPointer(g_type)
+        );
+        // 近邻列表缓存向量长度规范
+        final int tTotNlSize = number_of_particles*mCudaNlGetter.nlMax();
+        mPtrMngTot.ensureCapacity(mCudaMgNlIdx, tTotNlSize);
+        mPtrMngTot.ensureCapacity(mCudaGradNlDx, tTotNlSize);
+        mPtrMngTot.ensureCapacity(mCudaGradNlDy, tTotNlSize);
+        mPtrMngTot.ensureCapacity(mCudaGradNlDz, tTotNlSize);
+        
+        mCudaComputeTimer.from();
+        int tCode = mComputeGpumd.invoke(
+            mCudaNlGetter.nlocal(), mCudaNlGetter.nghost(),
+            mCudaNlGetter.posX(), mCudaNlGetter.posY(), mCudaNlGetter.posZ(), mCudaNlGetter.type(), mCudaNlGetter.index(),
+            mCudaNMerges, mCudaMergeSorted, mCudaCutsq, mCudaNlGetter.nlSize(), mCudaNlGetter.nlIdx(),
+            mCudaFpHyperParam, mCudaFpParam, mCudaNnParam, mCudaNormParam,
+            new DoubleCudaPointer(g_fx), new DoubleCudaPointer(g_fy), new DoubleCudaPointer(g_fz),
+            new DoubleCudaPointer(g_virial), new DoubleCudaPointer(g_potential),
+            mCudaGradNlDx, mCudaGradNlDy, mCudaGradNlDz,
+            mCudaMgNlSize, mCudaMgNlIdx
+        );
+        CudaCore.cudaExceptionCheck(tCode);
+        mCudaComputeTimer.to();
+    }
+    
+    // compat debug detect for old gpumd
+    @Deprecated
     void computeGPUMD(int number_of_particles, int N1, int N2, int neighnumMax,
                       long g_neighbor_number, long g_neighbor_list,
-                      long nl_dx, long nl_dy, long nl_dz,
-                      long g_type,
+                      long nl_dx, long nl_dy, long nl_dz, long g_type,
                       long g_fx, long g_fy, long g_fz,
                       long g_virial, long g_potential) throws CudaException {
         throw new DeprecationException("Use newer version for GPUMD support");
-//        if (isClosed()) throw new IllegalStateException("This NNAP is dead");
-//        if (!mCuda) throw new IllegalStateException();
-//        // GPUMD 传来的 nl dxyz 总是单精度的，这里直接使用因此强制要求内部一定为单精度
-//        if (!mSingle) throw new IllegalStateException();
-//
-//        initGpumdDataCuda_();
-//        // 近邻列表缓存向量长度规范
-////        mPtrMngTot.ensureCapacity(mCudaBufNlSize, (long)number_of_particles*(mNMergesMax+1));
-////        int tTotNlSize = number_of_particles*neighnumMax;
-////        mPtrMngTot.ensureCapacity(mCudaBufNlFx, tTotNlSize);
-////        mPtrMngTot.ensureCapacity(mCudaBufNlFy, tTotNlSize);
-////        mPtrMngTot.ensureCapacity(mCudaBufNlFz, tTotNlSize);
-//
-//        int tCode = mComputeGPUMD.invoke(
-//            number_of_particles, N1, N2,
-//            new IntCudaPointer(g_neighbor_number), new IntCudaPointer(g_neighbor_list),
-//            new FloatCudaPointer(nl_dx), new FloatCudaPointer(nl_dy), new FloatCudaPointer(nl_dz), new IntCudaPointer(g_type),
-//            mCudaNMerges, mCudaMergeSorted, mCudaCutsq,
-//            mCudaFpHyperParam, mCudaFpParam, mCudaNnParam, mCudaNormParam,
-//            new DoubleCudaPointer(g_fx), new DoubleCudaPointer(g_fy), new DoubleCudaPointer(g_fz),
-//            new DoubleCudaPointer(g_virial), new DoubleCudaPointer(g_potential)
-////            mCudaBufNlDx, mCudaBufNlDy, mCudaBufNlDz, mCudaBufNlType, mCudaBufNlIdx, mCudaBufNlSize,
-////            mCudaBufNlFx, mCudaBufNlFy, mCudaBufNlFz
-//        );
-//        CudaCore.cudaExceptionCheck(tCode);
     }
 }

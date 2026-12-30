@@ -268,7 +268,7 @@ public class NEP extends AbstractPairPotential {
         mPtrMng.ensureCapacity(cuda_Fp, (long)nlocal*annmb.dim);
         mPtrMng.ensureCapacity(cuda_sum_fxyz, (long)nlocal*(paramb.n_max_angular+1)*NUM_OF_ABC);
         // GPU 近邻列表构建
-        mCudaNlGetter.build(aPair);
+        mCudaNlGetter.buildLmp(aPair);
         // 近邻列表缓存向量长度规范
         final int tTotNlSize = nlocal*mCudaNlGetter.nlMax();
         mPtrMng.ensureCapacity(mCudaMgNlIdx, tTotNlSize);
@@ -301,7 +301,7 @@ public class NEP extends AbstractPairPotential {
         tCode = mCuda2Lammps.invoke(
             nlocal, nghost, eflagEither?1:0, aPair.eflagAtom()?1:0, vflagEither?1:0, vflagAtom?1:0, cvflagAtom?1:0,
             aPair.atomF(), aPair.engVdwl(), aPair.eatom(), aPair.virial(), aPair.vatom(), aPair.cvatom(),
-            mCudaNlGetter.ilist(), mFltBuf, mCudaF, mCudaEatom0, mCudaVatom0, mCudaVatom1
+            mCudaNlGetter.ilistSort(), mFltBuf, mCudaF, mCudaEatom0, mCudaVatom0, mCudaVatom1
         );
         CudaCore.cudaExceptionCheck(tCode);
         mCudaCopyTimer.to();

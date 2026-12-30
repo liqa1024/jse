@@ -27,19 +27,27 @@ JNIEXPORT jint JNICALL Java_jse_gpu_CudaNeighborListGetter_initCells0
 
 /*
  * Class:     jse_gpu_CudaNeighborListGetter
+ * Method:    buildGhostD0
+ * Signature: (IIIZDDDDDDDDDDDDDDDDDDDDDDDDIIIJJJJDJJJJJJJJIJ)I
+ */
+JNIEXPORT jint JNICALL Java_jse_gpu_CudaNeighborListGetter_buildGhostD0
+  (JNIEnv *, jclass, jint, jint, jint, jboolean, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jint, jint, jint, jlong, jlong, jlong, jlong, jdouble, jlong, jlong, jlong, jlong, jlong, jlong, jlong, jlong, jint, jlong);
+
+/*
+ * Class:     jse_gpu_CudaNeighborListGetter
  * Method:    buildCells0
- * Signature: (IIIZFFFFFFFFFJIIIJJJIIJJ)I
+ * Signature: (IIIZFFFFFFFFFJJJIIIJJJIIJJ)I
  */
 JNIEXPORT jint JNICALL Java_jse_gpu_CudaNeighborListGetter_buildCells0
-  (JNIEnv *, jclass, jint, jint, jint, jboolean, jfloat, jfloat, jfloat, jfloat, jfloat, jfloat, jfloat, jfloat, jfloat, jlong, jint, jint, jint, jlong, jlong, jlong, jint, jint, jlong, jlong);
+  (JNIEnv *, jclass, jint, jint, jint, jboolean, jfloat, jfloat, jfloat, jfloat, jfloat, jfloat, jfloat, jfloat, jfloat, jlong, jlong, jlong, jint, jint, jint, jlong, jlong, jlong, jint, jint, jlong, jlong);
 
 /*
  * Class:     jse_gpu_CudaNeighborListGetter
  * Method:    buildNl0
- * Signature: (IIIZFFFFFFFFFJIIIJJFJJJIJ)I
+ * Signature: (IIIZFFFFFFFFFJJJIIIJJFJJJIJ)I
  */
 JNIEXPORT jint JNICALL Java_jse_gpu_CudaNeighborListGetter_buildNl0
-  (JNIEnv *, jclass, jint, jint, jint, jboolean, jfloat, jfloat, jfloat, jfloat, jfloat, jfloat, jfloat, jfloat, jfloat, jlong, jint, jint, jint, jlong, jlong, jfloat, jlong, jlong, jlong, jint, jlong);
+  (JNIEnv *, jclass, jint, jint, jint, jboolean, jfloat, jfloat, jfloat, jfloat, jfloat, jfloat, jfloat, jfloat, jfloat, jlong, jlong, jlong, jint, jint, jint, jlong, jlong, jfloat, jlong, jlong, jlong, jint, jlong);
 
 #ifdef __cplusplus
 }

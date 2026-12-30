@@ -9,6 +9,9 @@ static constexpr float JSE_FLT_EPSILON = 1.0e-5f;
 static __device__ inline int floor2int(const float val) {
     return __float2int_rd(val);
 }
+static __device__ inline int ceil2int(const float val) {
+    return __float2int_ru(val);
+}
 
 static __device__ inline float mixed(
     const float ax, const float ay, const float az,
@@ -47,19 +50,230 @@ static __device__ __host__ inline int cellGhost(
     return (ci<0 || ci>=sliceX || cj<0 || cj>=sliceY || ck<0 || ck>=sliceZ);
 }
 
+template <typename FLT_T>
+static __global__ void buildLocalKernel(const int nlocal,
+    const FLT_T *posRawX, const FLT_T *posRawY, const FLT_T *posRawZ, const int *typeRaw,
+    float *posX, float *posY, float *posZ, int *type, int *index) {
+    
+    const int i = (int)(blockIdx.x * blockDim.x + threadIdx.x);
+    if (i >= nlocal) return;
+    posX[i] = (float)posRawX[i];
+    posY[i] = (float)posRawY[i];
+    posZ[i] = (float)posRawZ[i];
+    type[i] = typeRaw[i];
+    index[i] = i;
+}
+template <int PRISM>
+static __global__ void scanGhostKernel(const int nlocal,
+    const float ax, const float ay, const float az,
+    const float bx, const float by, const float bz,
+    const float cx, const float cy, const float cz,
+    const float abx, const float aby, const float abz,
+    const float bcx, const float bcy, const float bcz,
+    const float cax, const float cay, const float caz,
+    const float abNorm, const float bcNorm, const float caNorm,
+    const float px, const float py, const float pz,
+    const int repX, const int repY, const int repZ,
+    const float *posX, const float *posY, const float *posZ, const float rcut,
+    int *inGhost) {
+    
+    const int i = (int)(blockIdx.x * blockDim.x + threadIdx.x);
+    if (i >= nlocal) return;
+    
+    const float x0 = posX[i], y0 = posY[i], z0 = posZ[i];
+    
+    int rii = 0;
+    for (int rk = -repZ; rk <= repZ; ++rk) for (int rj = -repY; rj <= repY; ++rj) for (int ri = -repX; ri <= repX; ++ri) {
+        if (ri==0 && rj==0 && rk==0) continue;
+        const int ii = rii*nlocal + i; ++rii;
+        if (PRISM) {
+            const float xi = x0 + (float)ri*ax + (float)rj*bx + (float)rk*cx;
+            const float yi = y0 + (float)ri*ay + (float)rj*by + (float)rk*cy;
+            const float zi = z0 + (float)ri*az + (float)rj*bz + (float)rk*cz;
+            if ((ri>0 ? (((xi*bcx + yi*bcy + zi*bcz)/bcNorm - px) >= rcut) : ((-(xi*bcx + yi*bcy + zi*bcz)/bcNorm) >= rcut)) ||
+                (rj>0 ? (((xi*cax + yi*cay + zi*caz)/caNorm - py) >= rcut) : ((-(xi*cax + yi*cay + zi*caz)/caNorm) >= rcut)) ||
+                (rk>0 ? (((xi*abx + yi*aby + zi*abz)/abNorm - pz) >= rcut) : ((-(xi*abx + yi*aby + zi*abz)/abNorm) >= rcut))) {
+                inGhost[ii] = 0;
+            } else {
+                inGhost[ii] = 1;
+            }
+        } else {
+            const float xi = x0 + (float)ri*ax;
+            const float yi = y0 + (float)rj*by;
+            const float zi = z0 + (float)rk*cz;
+            if ((ri>0 ? ((xi-px)>=rcut) : ((-xi)>=rcut)) ||
+                (rj>0 ? ((yi-py)>=rcut) : ((-yi)>=rcut)) ||
+                (rk>0 ? ((zi-pz)>=rcut) : ((-zi)>=rcut))) {
+                inGhost[ii] = 0;
+            } else {
+                inGhost[ii] = 1;
+            }
+        }
+    }
+}
+static __global__ void parcountGhostKernel(const int aBatchSize, const int nlocal,
+    const int repX, const int repY, const int repZ,
+    const int *inGhost, int *nghostPar) {
+    
+    const int idx = (int)(blockIdx.x * blockDim.x + threadIdx.x);
+    if (idx >= aBatchSize) return;
+    
+    const int nghostTotal = nlocal*((repX+repX+1)*(repY+repY+1)*(repZ+repZ+1) - 1);
+    const int nslice = (nghostTotal + aBatchSize-1) / aBatchSize;
+    int nghost_ = 0;
+    for (int ii = 0; ii < nslice; ++ii) {
+        const int i = ii*aBatchSize + idx;
+        if (i >= nghostTotal) continue;
+        if (inGhost[i]) ++nghost_;
+    }
+    nghostPar[idx] = nghost_;
+}
+static __global__ void indexGhostKernel(const int aBatchSize, const int nlocal,
+    const int repX, const int repY, const int repZ,
+    int *inGhost, const int *nghostPar) {
+    
+    const int idx = (int)(blockIdx.x * blockDim.x + threadIdx.x);
+    if (idx >= aBatchSize) return;
+    
+    const int start = nlocal + nghostPar[idx];
+    const int nghostTotal = nlocal*((repX+repX+1)*(repY+repY+1)*(repZ+repZ+1) - 1);
+    const int nslice = (nghostTotal + aBatchSize-1) / aBatchSize;
+    int shift = 0;
+    for (int ii = 0; ii < nslice; ++ii) {
+        const int i = ii*aBatchSize + idx;
+        if (i >= nghostTotal) continue;
+        if (inGhost[i]) {
+            inGhost[i] = start + shift;
+            ++shift;
+        } else {
+            inGhost[i] = -1;
+        }
+    }
+}
+template <int PRISM>
+static __global__ void buildGhostKernel(const int nlocal,
+    const float ax, const float ay, const float az,
+    const float bx, const float by, const float bz,
+    const float cx, const float cy, const float cz,
+    const int repX, const int repY, const int repZ,
+    float *posX, float *posY, float *posZ, int *type, int *index, const int *inGhost) {
+    
+    const int i = (int)(blockIdx.x * blockDim.x + threadIdx.x);
+    if (i >= nlocal) return;
+    
+    const float x0 = posX[i], y0 = posY[i], z0 = posZ[i];
+    const int type0 = type[i];
+    
+    int rii = 0;
+    for (int rk = -repZ; rk <= repZ; ++rk) for (int rj = -repY; rj <= repY; ++rj) for (int ri = -repX; ri <= repX; ++ri) {
+        if (ri==0 && rj==0 && rk==0) continue;
+        const int j = inGhost[rii*nlocal + i]; ++rii;
+        if (j < 0) continue;
+        if (PRISM) {
+            posX[j] = x0 + (float)ri*ax + (float)rj*bx + (float)rk*cx;
+            posY[j] = y0 + (float)ri*ay + (float)rj*by + (float)rk*cy;
+            posZ[j] = z0 + (float)ri*az + (float)rj*bz + (float)rk*cz;
+            type[j] = type0;
+            index[j] = i;
+        } else {
+            posX[j] = x0 + (float)ri*ax;
+            posY[j] = y0 + (float)rj*by;
+            posZ[j] = z0 + (float)rk*cz;
+            type[j] = type0;
+            index[j] = i;
+        }
+    }
+}
+
+template <int PRISM, typename FLT_T>
+static int buildGhost(int aBlockSize, const int aBatchSize, const int nlocal,
+    const FLT_T ax, const FLT_T ay, const FLT_T az,
+    const FLT_T bx, const FLT_T by, const FLT_T bz,
+    const FLT_T cx, const FLT_T cy, const FLT_T cz,
+    const FLT_T abx, const FLT_T aby, const FLT_T abz,
+    const FLT_T bcx, const FLT_T bcy, const FLT_T bcz,
+    const FLT_T cax, const FLT_T cay, const FLT_T caz,
+    const FLT_T abNorm, const FLT_T bcNorm, const FLT_T caNorm,
+    const FLT_T px, const FLT_T py, const FLT_T pz,
+    const int repX, const int repY, const int repZ,
+    const FLT_T *posRawX, const FLT_T *posRawY, const FLT_T *posRawZ, const int *typeRaw, const FLT_T rcut,
+    float *posX, float *posY, float *posZ, int *type, int *index,
+    int *inGhost, int *nghostPar, int *nghostParCpu, int nghostCapacity, int *nghost) {
+    
+    const int tGridSize = (nlocal + aBlockSize-1) / aBlockSize;
+    const int tGridSizeB = (aBatchSize + aBlockSize-1) / aBlockSize;
+    
+    cudaError_t tErr;
+    buildLocalKernel<FLT_T><<<tGridSize, aBlockSize>>>(nlocal,
+        posRawX, posRawY, posRawZ, typeRaw,
+        posX, posY, posZ, type, index
+    );
+    
+    if (repX==0 && repY==0 && repZ==0) {
+        *nghost = 0;
+        tErr = cudaDeviceSynchronize();
+        if (tErr!=cudaSuccess) return (int)tErr;
+        return cudaSuccess;
+    }
+    
+    scanGhostKernel<PRISM><<<tGridSize, aBlockSize>>>(nlocal,
+        (float)ax, (float)ay, (float)az, (float)bx, (float)by, (float)bz, (float)cx, (float)cy, (float)cz,
+        (float)abx, (float)aby, (float)abz, (float)bcx, (float)bcy, (float)bcz,
+        (float)cax, (float)cay, (float)caz, (float)abNorm, (float)bcNorm, (float)caNorm,
+        (float)px, (float)py, (float)pz, repX, repY, repZ,
+        posX, posY, posZ, (float)rcut,
+        inGhost
+    );
+    parcountGhostKernel<<<tGridSizeB, aBlockSize>>>(aBatchSize, nlocal,
+        repX, repY, repZ,
+        inGhost, nghostPar+1
+    );
+    tErr = cudaDeviceSynchronize();
+    if (tErr!=cudaSuccess) return (int)tErr;
+    
+    tErr = cudaMemcpy(nghostParCpu+1, nghostPar+1, aBatchSize*sizeof(int), cudaMemcpyDeviceToHost);
+    if (tErr!=cudaSuccess) return (int)tErr;
+    int nghost_ = 0;
+    nghostParCpu[0] = 0;
+    for (int i = 1; i <= aBatchSize; ++i) {
+        nghost_ += nghostParCpu[i];
+        nghostParCpu[i] = nghost_;
+    }
+    *nghost = nghost_;
+    if (nghost_ > nghostCapacity) return cudaSuccess;
+    
+    tErr = cudaMemcpy(nghostPar, nghostParCpu, (aBatchSize+1)*sizeof(int), cudaMemcpyHostToDevice);
+    if (tErr!=cudaSuccess) return (int)tErr;
+    
+    indexGhostKernel<<<tGridSizeB, aBlockSize>>>(aBatchSize, nlocal,
+        repX, repY, repZ,
+        inGhost, nghostPar
+    );
+    buildGhostKernel<PRISM><<<tGridSize, aBlockSize>>>(nlocal,
+        (float)ax, (float)ay, (float)az, (float)bx, (float)by, (float)bz, (float)cx, (float)cy, (float)cz,
+        repX, repY, repZ,
+        posX, posY, posZ, type, index,
+        inGhost
+    );
+    tErr = cudaDeviceSynchronize();
+    if (tErr!=cudaSuccess) return (int)tErr;
+    
+    return cudaSuccess;
+}
+
 template <int PRISM>
 static __global__ void buildCellsKernel(const int nlocalghost,
     const float ax, const float ay, const float az,
     const float bx, const float by, const float bz,
     const float cx, const float cy, const float cz,
-    const float *posx, const float *posy, const float *posz,
+    const float *posX, const float *posY, const float *posZ,
     const int sliceX, const int sliceY, const int sliceZ,
     int **cells, int *cellSize, int localCellCapacity, int ghostCellCapacity) {
     
     const int i = (int)(blockIdx.x * blockDim.x + threadIdx.x);
     if (i >= nlocalghost) return;
     
-    float x = posx[i], y = posy[i], z = posz[i];
+    float x = posX[i], y = posY[i], z = posZ[i];
     if (PRISM) {
         toDirect(x, y, z, ax, ay, az, bx, by, bz, cx, cy, cz);
     } else {
@@ -83,7 +297,7 @@ static __global__ void buildNlKernel(const int nlocal,
     const float ax, const float ay, const float az,
     const float bx, const float by, const float bz,
     const float cx, const float cy, const float cz,
-    const float *posx, const float *posy, const float *posz,
+    const float *posX, const float *posY, const float *posZ,
     const int sliceX, const int sliceY, const int sliceZ,
     const int **cells, const int *cellSize, const float rcutsq,
     int *nl, int *nlSize, const int nlCapacity) {
@@ -91,7 +305,7 @@ static __global__ void buildNlKernel(const int nlocal,
     const int i = (int)(blockIdx.x * blockDim.x + threadIdx.x);
     if (i >= nlocal) return;
     
-    const float x0 = posx[i], y0 = posy[i], z0 = posz[i];
+    const float x0 = posX[i], y0 = posY[i], z0 = posZ[i];
     float x = x0, y = y0, z = z0;
     if (PRISM) {
         toDirect(x, y, z, ax, ay, az, bx, by, bz, cx, cy, cz);
@@ -110,9 +324,9 @@ static __global__ void buildNlKernel(const int nlocal,
         for (int ji = 0; ji < csize; ++ji) {
             const int j = cell[ji];
             if (j == i) continue; // ghost will have new index here
-            const float dx = posx[j] - x0;
-            const float dy = posy[j] - y0;
-            const float dz = posz[j] - z0;
+            const float dx = posX[j] - x0;
+            const float dy = posY[j] - y0;
+            const float dz = posZ[j] - z0;
             const float rsq = dx*dx + dy*dy + dz*dz;
             if (rsq >= rcutsq) continue;
             if (nlsizei < nlCapacity) {
@@ -207,11 +421,46 @@ JNIEXPORT jint JNICALL Java_jse_gpu_CudaNeighborListGetter_initCells0(
 }
 
 
+JNIEXPORT jint JNICALL Java_jse_gpu_CudaNeighborListGetter_buildGhostD0(
+    JNIEnv *aEnv, jclass aClazz, jint aBlockSize, jint aBatchSize, jint nlocal,
+    jboolean aPrism, jdouble ax, jdouble ay, jdouble az,
+    jdouble bx, jdouble by, jdouble bz, jdouble cx, jdouble cy, jdouble cz,
+    jdouble abx, jdouble aby, jdouble abz, jdouble bcx, jdouble bcy, jdouble bcz,
+    jdouble cax, jdouble cay, jdouble caz, jdouble abNorm, jdouble bcNorm, jdouble caNorm,
+    jdouble px, jdouble py, jdouble pz, jint repX, jint repY, jint repZ,
+    jlong posRawX, jlong posRawY, jlong posRawZ, jlong typeRaw, jdouble rcut,
+    jlong posX, jlong posY, jlong posZ, jlong type, jlong index,
+    jlong inGhost, jlong nghostPar, jlong nghostParCpu, jint nghostCapacity, jlong nghost) {
+    
+    if (aPrism) {
+        return (jint)JSE_CUDANL::buildGhost<JNI_TRUE, double>(aBlockSize, aBatchSize, nlocal,
+            ax, ay, az, bx, by, bz, cx, cy, cz,
+            abx, aby, abz, bcx, bcy, bcz, cax, cay, caz,
+            abNorm, bcNorm, caNorm, px, py, pz, repX, repY, repZ,
+            (double *)(intptr_t)posRawX, (double *)(intptr_t)posRawY, (double *)(intptr_t)posRawZ,
+            (int *)(intptr_t)typeRaw, rcut,
+            (float *)(intptr_t)posX, (float *)(intptr_t)posY, (float *)(intptr_t)posZ, (int *)(intptr_t)type, (int *)(intptr_t)index,
+            (int *)(intptr_t)inGhost, (int *)(intptr_t)nghostPar, (int *)(intptr_t)nghostParCpu, nghostCapacity, (int *)(intptr_t)nghost
+        );
+    } else {
+        return (jint)JSE_CUDANL::buildGhost<JNI_FALSE, double>(aBlockSize, aBatchSize, nlocal,
+            ax, ay, az, bx, by, bz, cx, cy, cz,
+            abx, aby, abz, bcx, bcy, bcz, cax, cay, caz,
+            abNorm, bcNorm, caNorm, px, py, pz, repX, repY, repZ,
+            (double *)(intptr_t)posRawX, (double *)(intptr_t)posRawY, (double *)(intptr_t)posRawZ,
+            (int *)(intptr_t)typeRaw, rcut,
+            (float *)(intptr_t)posX, (float *)(intptr_t)posY, (float *)(intptr_t)posZ, (int *)(intptr_t)type, (int *)(intptr_t)index,
+            (int *)(intptr_t)inGhost, (int *)(intptr_t)nghostPar, (int *)(intptr_t)nghostParCpu, nghostCapacity, (int *)(intptr_t)nghost
+        );
+    }
+}
+
 JNIEXPORT int JNICALL Java_jse_gpu_CudaNeighborListGetter_buildCells0(
     JNIEnv *aEnv, jclass aClazz, jint aBlockSize, jint nlocal, jint nghost,
     jboolean aPrism, jfloat ax, jfloat ay, jfloat az,
     jfloat bx, jfloat by, jfloat bz, jfloat cx, jfloat cy, jfloat cz,
-    jlong pos, jint sliceX, jint sliceY, jint sliceZ,
+    jlong posX, jlong posY, jlong posZ,
+    jint sliceX, jint sliceY, jint sliceZ,
     jlong cells, jlong cellSize, jlong cellSizeCpu,
     jint localCellCapacity, jint ghostCellCapacity,
     jlong localCellMax, jlong ghostCellMax) {
@@ -226,20 +475,18 @@ JNIEXPORT int JNICALL Java_jse_gpu_CudaNeighborListGetter_buildCells0(
     tErr = cudaMemset(tCellSize, 0, (sliceX+2)*(sliceY+2)*(sliceZ+2)*sizeof(int));
     if (tErr!=cudaSuccess) return (int)tErr;
     
-    float *posx = (float *)(intptr_t)pos;
-    float *posy = (float *)(intptr_t)pos + nlocalghost;
-    float *posz = (float *)(intptr_t)pos + nlocalghost*2L;
-    
     if (aPrism) {
         JSE_CUDANL::buildCellsKernel<JNI_TRUE><<<tGridSize, (int)aBlockSize>>>(nlocalghost,
             ax, ay, az, bx, by, bz, cx, cy, cz,
-            posx, posy, posz, (int)sliceX, (int)sliceY, (int)sliceZ,
+            (float *)(intptr_t)posX, (float *)(intptr_t)posY, (float *)(intptr_t)posZ,
+            (int)sliceX, (int)sliceY, (int)sliceZ,
             (int **)(intptr_t)cells, tCellSize, (int)localCellCapacity, (int)ghostCellCapacity
         );
     } else {
         JSE_CUDANL::buildCellsKernel<JNI_FALSE><<<tGridSize, (int)aBlockSize>>>(nlocalghost,
             ax, ay, az, bx, by, bz, cx, cy, cz,
-            posx, posy, posz, (int)sliceX, (int)sliceY, (int)sliceZ,
+            (float *)(intptr_t)posX, (float *)(intptr_t)posY, (float *)(intptr_t)posZ,
+            (int)sliceX, (int)sliceY, (int)sliceZ,
             (int **)(intptr_t)cells, tCellSize, (int)localCellCapacity, (int)ghostCellCapacity
         );
     }
@@ -269,7 +516,8 @@ JNIEXPORT int JNICALL Java_jse_gpu_CudaNeighborListGetter_buildNl0(
     JNIEnv *aEnv, jclass aClazz, jint aBlockSize, jint nlocal, jint nghost,
     jboolean aPrism, jfloat ax, jfloat ay, jfloat az,
     jfloat bx, jfloat by, jfloat bz, jfloat cx, jfloat cy, jfloat cz,
-    jlong pos, jint sliceX, jint sliceY, jint sliceZ,
+    jlong posX, jlong posY, jlong posZ,
+    jint sliceX, jint sliceY, jint sliceZ,
     jlong cells, jlong cellSize, jfloat rcutsq,
     jlong nl, jlong nlSize, jlong nlSizeCpu, jint nlCapacity, jlong nlMax) {
     
@@ -282,21 +530,19 @@ JNIEXPORT int JNICALL Java_jse_gpu_CudaNeighborListGetter_buildNl0(
     tErr = cudaMemset(tNlSize, 0, nlocal*sizeof(int));
     if (tErr!=cudaSuccess) return (int)tErr;
     
-    float *posx = (float *)(intptr_t)pos;
-    float *posy = (float *)(intptr_t)pos + (nlocal+nghost);
-    float *posz = (float *)(intptr_t)pos + (nlocal+nghost)*2L;
-    
     if (aPrism) {
         JSE_CUDANL::buildNlKernel<JNI_TRUE><<<tGridSize, (int)aBlockSize>>>(nlocal,
             ax, ay, az, bx, by, bz, cx, cy, cz,
-            posx, posy, posz, (int)sliceX, (int)sliceY, (int)sliceZ,
+            (float *)(intptr_t)posX, (float *)(intptr_t)posY, (float *)(intptr_t)posZ,
+            (int)sliceX, (int)sliceY, (int)sliceZ,
             (const int **)(intptr_t)cells, (int *)(intptr_t)cellSize, rcutsq,
             (int *)(intptr_t)nl, tNlSize, (int)nlCapacity
         );
     } else {
         JSE_CUDANL::buildNlKernel<JNI_FALSE><<<tGridSize, (int)aBlockSize>>>(nlocal,
             ax, ay, az, bx, by, bz, cx, cy, cz,
-            posx, posy, posz, (int)sliceX, (int)sliceY, (int)sliceZ,
+            (float *)(intptr_t)posX, (float *)(intptr_t)posY, (float *)(intptr_t)posZ,
+            (int)sliceX, (int)sliceY, (int)sliceZ,
             (const int **)(intptr_t)cells, (int *)(intptr_t)cellSize, rcutsq,
             (int *)(intptr_t)nl, tNlSize, (int)nlCapacity
         );
