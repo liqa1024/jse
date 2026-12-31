@@ -33,16 +33,13 @@
 
 namespace JSE_NEP {
 
-static __global__ void initLammpsTypeKernel(int nlocalghost,
-        int *type, int *type_map) {
-
+static __global__ void initLammpsTypeKernel(int nlocalghost, int *type, int *type_map) {
     const int i = (int)(blockIdx.x * blockDim.x + threadIdx.x);
     if (i >= nlocalghost) return;
-
     type[i] = type_map[type[i]];
 }
 
-static __global__ void initLammpsNeiKernel(int nlocal,
+static __global__ void initNeighborKernel(int nlocal,
         int *rNlSizeR, int *rNlSizeA, int *rMgNlIdx,
         int *nlsize, int *nlidx,
         flt_t *posx, flt_t *posy, flt_t *posz) {
@@ -321,6 +318,124 @@ static void computeLammpsKernel_(int aGridSize, int aBlockSize,
     }
 }
 
+static __global__ void computeGpumdKernel(int nlocal,
+        int *aNlSizeR, int *aNlSizeA, int *aMgNlIdx,
+        flt_t *posx, flt_t *posy, flt_t *posz, int *type, int *index,
+        double *g_fx, double *g_fy, double *g_fz, double *g_virial, double *g_potential,
+        flt_t *g_nl_fx, flt_t *g_nl_fy, flt_t *g_nl_fz,
+        const int *atomic_numbers, const flt_t *q_scaler, const flt_t *zbl_para,
+        const flt_t **ann_w0, const flt_t **ann_b0, const flt_t **ann_w1, const flt_t *ann_b1, const flt_t *ann_c,
+        const flt_t *gn_radial, const flt_t *gn_angular,
+        const flt_t *gnp_radial, const flt_t *gnp_angular,
+        flt_t *g_fp, flt_t *g_sum_fxyz) {
+    
+    const int i = (int)(blockIdx.x * blockDim.x + threadIdx.x);
+    if (i >= nlocal) return;
+    
+    const int tNlSizeR = aNlSizeR[i];
+    const int tNlSizeA = aNlSizeA[i];
+    // manual clear required
+    flt_t eng = 0.0;
+    for (int k = 0; k < __NEPGEN_ANN_DIM__; ++k) {
+        g_fp[(size_t)k*nlocal + i] = (flt_t)0.0;
+    }
+    constexpr int size_sum_fxyz = (__NEPGEN_NMAX_A__+1) * NUM_OF_ABC;
+    for (int k = 0; k < size_sum_fxyz; ++k) {
+        g_sum_fxyz[(size_t)k*nlocal + i] = (flt_t)0.0;
+    }
+    for (int jj = 0; jj < tNlSizeR; ++jj) {
+        g_nl_fx[(size_t)jj*nlocal + i] = (flt_t)0.0;
+        g_nl_fy[(size_t)jj*nlocal + i] = (flt_t)0.0;
+        g_nl_fz[(size_t)jj*nlocal + i] = (flt_t)0.0;
+    }
+    JSE_NEP::find_descriptor_gpu<__NEPGEN_USE_TABLE__, __NEPGEN_VERSION__, __NEPGEN_NTYPES__, __NEPGEN_USE_TYPEWISE_CUTOFF__,
+                                 __NEPGEN_NMAX_R__, __NEPGEN_BSIZE_R__, __NEPGEN_NUMC_R__,
+                                 __NEPGEN_NMAX_A__, __NEPGEN_BSIZE_A__, __NEPGEN_LMAX__, __NEPGEN_NUML__,
+                                 __NEPGEN_ANN_DIM__, __NEPGEN_NUM_NEURONS1__>(nlocal, i,
+        atomic_numbers,
+        __NEPGEN_TYPEWISE_CUTOFF_FACTOR_R__, __NEPGEN_TYPEWISE_CUTOFF_FACTOR_A__,
+        __NEPGEN_RCUT_R__, __NEPGEN_RCUT_A__,
+        q_scaler,
+        ann_w0, ann_b0, ann_w1, ann_b1, ann_c,
+        tNlSizeR, tNlSizeA, aMgNlIdx,
+        posx, posy, posz, type,
+        __NEPGEN_USE_TABLE__?gn_radial:nullptr,
+        __NEPGEN_USE_TABLE__?gn_angular:nullptr,
+        g_fp, g_sum_fxyz,
+        &eng
+    );
+    JSE_NEP::find_force_radial_gpu<__NEPGEN_USE_TABLE__, __NEPGEN_NTYPES__, __NEPGEN_USE_TYPEWISE_CUTOFF__,
+                                   __NEPGEN_NMAX_R__, __NEPGEN_BSIZE_R__>(nlocal, i,
+        atomic_numbers,
+        __NEPGEN_TYPEWISE_CUTOFF_FACTOR_R__,
+        __NEPGEN_RCUT_R__,
+        ann_c,
+        tNlSizeR, aMgNlIdx,
+        posx, posy, posz, type,
+        g_fp,
+        __NEPGEN_USE_TABLE__?gnp_radial:nullptr,
+        g_nl_fx, g_nl_fy, g_nl_fz
+    );
+    JSE_NEP::find_force_angular_gpu<__NEPGEN_USE_TABLE__, __NEPGEN_NTYPES__, __NEPGEN_USE_TYPEWISE_CUTOFF__,
+                                    __NEPGEN_NMAX_R__, __NEPGEN_NUMC_R__,
+                                    __NEPGEN_NMAX_A__, __NEPGEN_BSIZE_A__, __NEPGEN_LMAX__, __NEPGEN_NUML__, __NEPGEN_ANN_DIM_A__>(nlocal, i,
+        atomic_numbers,
+        __NEPGEN_TYPEWISE_CUTOFF_FACTOR_A__,
+        __NEPGEN_RCUT_A__,
+        ann_c,
+        tNlSizeA, aMgNlIdx,
+        posx, posy, posz, type,
+        g_fp, g_sum_fxyz,
+        __NEPGEN_USE_TABLE__?gn_angular:nullptr, __NEPGEN_USE_TABLE__?gnp_angular:nullptr,
+        g_nl_fx, g_nl_fy, g_nl_fz
+    );
+    if (__NEPGEN_ZBL__) {
+        JSE_NEP::find_force_ZBL_gpu<__NEPGEN_NTYPES__, __NEPGEN_USE_TYPEWISE_CUTOFF_ZBL__, __NEPGEN_ZBL_FLEXIBLED__>(nlocal, i,
+            atomic_numbers,
+            __NEPGEN_TYPEWISE_CUTOFF_FACTOR_ZBL__,
+            __NEPGEN_ZBL_FLEXIBLED__?zbl_para:nullptr,
+            __NEPGEN_RCUT_INNER_ZBL__, __NEPGEN_RCUT_OUTER_ZBL__,
+            tNlSizeR, aMgNlIdx,
+            posx, posy, posz, type,
+            g_nl_fx, g_nl_fy, g_nl_fz,
+            &eng
+        );
+    }
+    
+    g_potential[i] += eng;
+    
+    flt_t f0xi = 0.0, f0yi = 0.0, f0zi = 0.0;
+    const flt_t xi = posx[i];
+    const flt_t yi = posy[i];
+    const flt_t zi = posz[i];
+    for (int jj = 0; jj < tNlSizeR; ++jj) {
+        const int j = aMgNlIdx[(size_t)jj*nlocal + i];
+        const int ji = index[j];
+        const flt_t fxj = g_nl_fx[(size_t)jj*nlocal + i];
+        const flt_t fyj = g_nl_fy[(size_t)jj*nlocal + i];
+        const flt_t fzj = g_nl_fz[(size_t)jj*nlocal + i];
+        f0xi += fxj; f0yi += fyj; f0zi += fzj;
+        atomicAdd(g_fx + ji, -fxj);
+        atomicAdd(g_fy + ji, -fyj);
+        atomicAdd(g_fz + ji, -fzj);
+        const flt_t dx = posx[j] - xi;
+        const flt_t dy = posy[j] - yi;
+        const flt_t dz = posz[j] - zi;
+        atomicAdd(g_virial + (0*nlocal + ji), -dx*fxj);
+        atomicAdd(g_virial + (1*nlocal + ji), -dy*fyj);
+        atomicAdd(g_virial + (2*nlocal + ji), -dz*fzj);
+        atomicAdd(g_virial + (3*nlocal + ji), -dx*fyj);
+        atomicAdd(g_virial + (4*nlocal + ji), -dx*fzj);
+        atomicAdd(g_virial + (5*nlocal + ji), -dy*fzj);
+        atomicAdd(g_virial + (6*nlocal + ji), -dy*fxj);
+        atomicAdd(g_virial + (7*nlocal + ji), -dz*fxj);
+        atomicAdd(g_virial + (8*nlocal + ji), -dz*fyj);
+    }
+    atomicAdd(g_fx + i, f0xi);
+    atomicAdd(g_fy + i, f0yi);
+    atomicAdd(g_fz + i, f0zi);
+}
+
 }
 
 #define __jsefunc__
@@ -449,7 +564,7 @@ __jsefunc__ int jse_nep_computeLammpsCuda(
     JSE_NEP::initLammpsTypeKernel<<<tGridSizeLG, tBlockSize>>>(nlocal+nghost,
         type, type_map
     );
-    JSE_NEP::initLammpsNeiKernel<<<tGridSize, tBlockSize>>>(nlocal,
+    JSE_NEP::initNeighborKernel<<<tGridSize, tBlockSize>>>(nlocal,
         rNlSizeR, rNlSizeA, rMgNlIdx,
         nlsize, nlidx,
         posx, posy, posz
@@ -460,6 +575,43 @@ __jsefunc__ int jse_nep_computeLammpsCuda(
         posx, posy, posz, type,
         eflagEither, vflag, vflagAtom,
         eatom0, f, vatom0, vatom1,
+        g_nl_fx, g_nl_fy, g_nl_fz,
+        atomic_numbers, q_scaler, zbl_para,
+        ann_w0, ann_b0, ann_w1, ann_b1, ann_c,
+        gn_radial, gn_angular,
+        gnp_radial, gnp_angular,
+        g_fp, g_sum_fxyz
+    );
+    
+    return (int)cudaDeviceSynchronize();
+}
+
+__jsefunc__ int jse_nep_computeGpumd(
+    int nlocal, int nghost,
+    JSE_NEP::flt_t *posx, JSE_NEP::flt_t *posy, JSE_NEP::flt_t *posz, int *type, int *index,
+    int *rNlSizeR, int *rNlSizeA, int *rMgNlIdx, int *nlsize, int *nlidx,
+    const int *atomic_numbers, const JSE_NEP::flt_t *q_scaler,
+    const JSE_NEP::flt_t **ann_w0, const JSE_NEP::flt_t **ann_b0, const JSE_NEP::flt_t **ann_w1, const JSE_NEP::flt_t *ann_b1, const JSE_NEP::flt_t *ann_c,
+    const JSE_NEP::flt_t *zbl_para, const JSE_NEP::flt_t *gn_radial, const JSE_NEP::flt_t *gn_angular, const JSE_NEP::flt_t *gnp_radial, const JSE_NEP::flt_t *gnp_angular,
+    double *g_fx, double *g_fy, double *g_fz, double *g_virial, double *g_potential,
+    JSE_NEP::flt_t *g_nl_fx, JSE_NEP::flt_t *g_nl_fy, JSE_NEP::flt_t *g_nl_fz,
+    JSE_NEP::flt_t *g_fp, JSE_NEP::flt_t *g_sum_fxyz) {
+    
+    /// begin compute here
+    constexpr int tBlockSize = __NEPGEN_CUDA_BLOCKSIZE__;
+    const int tGridSize = (nlocal + tBlockSize-1) / tBlockSize;
+    
+    // GPUMD start from 0, so no need for type map
+    
+    JSE_NEP::initNeighborKernel<<<tGridSize, tBlockSize>>>(nlocal,
+        rNlSizeR, rNlSizeA, rMgNlIdx,
+        nlsize, nlidx,
+        posx, posy, posz
+    );
+    JSE_NEP::computeGpumdKernel<<<tGridSize, tBlockSize>>>(nlocal,
+        rNlSizeR, rNlSizeA, rMgNlIdx,
+        posx, posy, posz, type, index,
+        g_fx, g_fy, g_fz, g_virial, g_potential,
         g_nl_fx, g_nl_fy, g_nl_fz,
         atomic_numbers, q_scaler, zbl_para,
         ann_w0, ann_b0, ann_w1, ann_b1, ann_c,

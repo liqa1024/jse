@@ -3,6 +3,7 @@ package jsex.nnap;
 import groovy.lang.DeprecationException;
 import jse.atom.AbstractPairPotential;
 import jse.atom.IAtomData;
+import jse.atom.IBox;
 import jse.code.IO;
 import jse.code.OS;
 import jse.code.UT;
@@ -994,11 +995,10 @@ public class NNAP extends AbstractPairPotential {
         // 由于只有 gpu，不再使用 cpu 的 ilist，且 gpumd 的 type 定义不同，因此这里简单处理不重新排序
         mCudaNlGetter = new CudaNeighborListGetter(mRCutMax, false);
     }
-    void computeGpumd(int number_of_particles, boolean boxPrism, boolean pbcX, boolean pbcY, boolean pbcZ,
-                      double ax, double ay, double az, double bx, double by, double bz, double cx, double cy, double cz,
-                      long g_posx, long g_posy, long g_posz, long g_type,
-                      long g_fx, long g_fy, long g_fz,
-                      long g_virial, long g_potential) throws CudaException {
+    void computeGpumd(int number_of_particles, boolean pbcX, boolean pbcY, boolean pbcZ, IBox box,
+                      DoubleCudaPointer g_posx, DoubleCudaPointer g_posy, DoubleCudaPointer g_posz, IntCudaPointer g_type,
+                      DoubleCudaPointer g_fx, DoubleCudaPointer g_fy, DoubleCudaPointer g_fz,
+                      DoubleCudaPointer g_virial, DoubleCudaPointer g_potential)  throws CudaException {
         if (isClosed()) throw new IllegalStateException("This NNAP is dead");
         if (!mCuda) throw new IllegalStateException();
         // 由于存在实现变动，这里目前只考虑单 gpu 的简单情况确保兼容无责
@@ -1008,10 +1008,8 @@ public class NNAP extends AbstractPairPotential {
         mPtrMngTot.ensureCapacity(mCudaMgNlSize, (long)number_of_particles*(mNMergesMax+1));
         // GPU 近邻列表构建
         mCudaNlGetter.buildGpumd(
-            number_of_particles, boxPrism, pbcX, pbcY, pbcZ,
-            ax, ay, az, bx, by, bz, cx, cy, cz,
-            new DoubleCudaPointer(g_posx), new DoubleCudaPointer(g_posy),
-            new DoubleCudaPointer(g_posz), new IntCudaPointer(g_type)
+            number_of_particles, pbcX, pbcY, pbcZ, box,
+            g_posx, g_posy, g_posz, g_type
         );
         // 近邻列表缓存向量长度规范
         final int tTotNlSize = number_of_particles*mCudaNlGetter.nlMax();
@@ -1026,8 +1024,7 @@ public class NNAP extends AbstractPairPotential {
             mCudaNlGetter.posX(), mCudaNlGetter.posY(), mCudaNlGetter.posZ(), mCudaNlGetter.type(), mCudaNlGetter.index(),
             mCudaNMerges, mCudaMergeSorted, mCudaCutsq, mCudaNlGetter.nlSize(), mCudaNlGetter.nlIdx(),
             mCudaFpHyperParam, mCudaFpParam, mCudaNnParam, mCudaNormParam,
-            new DoubleCudaPointer(g_fx), new DoubleCudaPointer(g_fy), new DoubleCudaPointer(g_fz),
-            new DoubleCudaPointer(g_virial), new DoubleCudaPointer(g_potential),
+            g_fx, g_fy, g_fz, g_virial, g_potential,
             mCudaGradNlDx, mCudaGradNlDy, mCudaGradNlDz,
             mCudaMgNlSize, mCudaMgNlIdx
         );

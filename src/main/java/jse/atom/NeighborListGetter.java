@@ -138,6 +138,9 @@ public class NeighborListGetter implements IHasSymbol {
         mValid = false;
         mNumAtoms = aData.natoms();
         IBox tBox = aData.box();
+//        if (!tBox.isPbcX() || !tBox.isPbcY() || !tBox.isPbcZ()) {
+//            throw new UnsupportedOperationException("Neighbor list for no PBC box");
+//        }
         mPrism = tBox.isPrism();
         mA.setXYZ(tBox.a());
         mB.setXYZ(tBox.b());

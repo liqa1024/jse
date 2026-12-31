@@ -36,6 +36,14 @@ public interface IBox extends IXYZ {
      */
     default boolean isLmpStyle() {return true;}
     
+//    TODO: 为了保持一致性这里先统一不实现，等逻辑完整后一次性实现
+//    /** @return 此模拟盒 x 方向是否是周期的，目前默认实现几乎总是认为周期的 */
+//    default boolean isPbcX() {return true;}
+//    /** @return 此模拟盒 y 方向是否是周期的，目前默认实现几乎总是认为周期的 */
+//    default boolean isPbcY() {return true;}
+//    /** @return 此模拟盒 z 方向是否是周期的，目前默认实现几乎总是认为周期的 */
+//    default boolean isPbcZ() {return true;}
+    
     /**
      * @return 此模拟盒的第一个基向量 {@code a}
      * @see IXYZ

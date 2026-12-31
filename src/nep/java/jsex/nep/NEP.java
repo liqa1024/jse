@@ -1,6 +1,7 @@
 package jsex.nep;
 
 import jse.atom.AbstractPairPotential;
+import jse.atom.IBox;
 import jse.clib.Compiler;
 import jse.code.IO;
 import jse.code.LibVer;
@@ -215,7 +216,7 @@ public class NEP extends AbstractPairPotential {
     // cuda stuff
     private final AccumulatedTimer mCudaCopyTimer = new AccumulatedTimer(), mCudaComputeTimer = new AccumulatedTimer();
     public double cudaNlTime() {
-        return mCudaNlGetter.nlTime() + mCudaNlGetter.cellTime();
+        return mCudaNlGetter.ghostTime() + mCudaNlGetter.nlTime() + mCudaNlGetter.cellTime();
     }
     public double cudaCopyTime() {
         return mCudaCopyTimer.get() + mCudaNlGetter.copyTime();
@@ -305,6 +306,63 @@ public class NEP extends AbstractPairPotential {
         );
         CudaCore.cudaExceptionCheck(tCode);
         mCudaCopyTimer.to();
+    }
+    private boolean mCudaGpumdInited = false;
+    private void initGpumdDataCuda_() throws CudaException {
+        if (mCudaGpumdInited) return;
+        mCudaGpumdInited = true;
+        
+        mCudaGNlFx = mPtrMng.newFloatCudaPointer();
+        mCudaGNlFy = mPtrMng.newFloatCudaPointer();
+        mCudaGNlFz = mPtrMng.newFloatCudaPointer();
+        mCudaNlSizeR = mPtrMng.newIntCudaPointer();
+        mCudaNlSizeA = mPtrMng.newIntCudaPointer();
+        mCudaMgNlIdx = mPtrMng.newIntCudaPointer();
+        
+        // 由于只有 gpu，不再使用 cpu 的 ilist，且 gpumd 的 type 定义不同，因此这里简单处理不重新排序
+        mCudaNlGetter = new CudaNeighborListGetter(rcutMax(), false);
+    }
+    void computeGpumd(int number_of_particles, boolean pbcX, boolean pbcY, boolean pbcZ, IBox box,
+                      DoubleCudaPointer g_posx, DoubleCudaPointer g_posy, DoubleCudaPointer g_posz, IntCudaPointer g_type,
+                      DoubleCudaPointer g_fx, DoubleCudaPointer g_fy, DoubleCudaPointer g_fz,
+                      DoubleCudaPointer g_virial, DoubleCudaPointer g_potential)  throws CudaException {
+        if (isClosed()) throw new IllegalStateException("This NEP is dead");
+        if (!mInited) throw new IllegalStateException();
+        if (!mCuda) throw new IllegalStateException();
+        // 由于存在实现变动，这里目前只考虑单 gpu 的简单情况确保兼容无责
+        
+        initGpumdDataCuda_();
+        // 常规缓存向量长度规范
+        mPtrMng.ensureCapacity(mCudaNlSizeR, (long)number_of_particles);
+        mPtrMng.ensureCapacity(mCudaNlSizeA, (long)number_of_particles);
+        mPtrMng.ensureCapacity(cuda_Fp, (long)number_of_particles*annmb.dim);
+        mPtrMng.ensureCapacity(cuda_sum_fxyz, (long)number_of_particles*(paramb.n_max_angular+1)*NUM_OF_ABC);
+        // GPU 近邻列表构建
+        mCudaNlGetter.buildGpumd(
+            number_of_particles, pbcX, pbcY, pbcZ, box,
+            g_posx, g_posy, g_posz, g_type
+        );
+        // 近邻列表缓存向量长度规范
+        final int tTotNlSize = number_of_particles*mCudaNlGetter.nlMax();
+        mPtrMng.ensureCapacity(mCudaMgNlIdx, tTotNlSize);
+        mPtrMng.ensureCapacity(mCudaGNlFx, tTotNlSize);
+        mPtrMng.ensureCapacity(mCudaGNlFy, tTotNlSize);
+        mPtrMng.ensureCapacity(mCudaGNlFz, tTotNlSize);
+        
+        mCudaComputeTimer.from();
+        int tCode = mComputeGpumd.invoke(
+            mCudaNlGetter.nlocal(), mCudaNlGetter.nghost(),
+            mCudaNlGetter.posX(), mCudaNlGetter.posY(), mCudaNlGetter.posZ(), mCudaNlGetter.type(), mCudaNlGetter.index(),
+            mCudaNlSizeR, mCudaNlSizeA, mCudaMgNlIdx, mCudaNlGetter.nlSize(), mCudaNlGetter.nlIdx(),
+            paramb.cuda_atomic_numbers, paramb.cuda_q_scaler,
+            annmb.cuda_w0, annmb.cuda_b0, annmb.cuda_w1, annmb.cuda_b1, annmb.cuda_c,
+            zbl.cuda_para, cuda_gn_radial, cuda_gn_angular, cuda_gnp_radial, cuda_gnp_angular,
+            g_fx, g_fy, g_fz, g_virial, g_potential,
+            mCudaGNlFx, mCudaGNlFy, mCudaGNlFz,
+            cuda_Fp, cuda_sum_fxyz
+        );
+        CudaCore.cudaExceptionCheck(tCode);
+        mCudaComputeTimer.to();
     }
     
     
@@ -527,6 +585,7 @@ public class NEP extends AbstractPairPotential {
     private IJITMethod mConstructTable = null;
     private IJITMethod mStatNlSizeLammps = null, mComputeLammps = null;
     private IJITMethod mCuda2Lammps = null, mComputeLammpsCuda = null;
+    private IJITMethod mComputeGpumd = null;
     private String mLibDir = OS.WORKING_DIR, mProjectName = JIT_NAME;
     
     private final static Pattern PROJECT_INVALID_NAME = Pattern.compile("[^a-zA-Z0-9_\\-]");
@@ -576,6 +635,7 @@ public class NEP extends AbstractPairPotential {
             mJITEngine.compile();
             mCuda2Lammps = mJITEngine.findMethod("jse_nep_cuda2lammps");
             mComputeLammpsCuda = mJITEngine.findMethod("jse_nep_computeLammpsCuda");
+            mComputeGpumd = mJITEngine.findMethod("jse_nep_computeGpumd");
         } else {
             mJITEngine = SimpleJIT.engine()
                 .setCmakeCxxCompiler(Conf.CMAKE_CXX_COMPILER).setCmakeCxxFlags(Conf.CMAKE_CXX_FLAGS)

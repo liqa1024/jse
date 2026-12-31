@@ -1,5 +1,6 @@
 package jse.gpu;
 
+import jse.atom.IBox;
 import jse.atom.XYZ;
 import jse.clib.Compiler;
 import jse.clib.JNIUtil;
@@ -485,7 +486,7 @@ public class CudaNeighborListGetter implements AutoCloseable {
         validNl(nlocal, nghost);
         mNlTimer.to();
     }
-    public void buildGpumd(int number_of_particles, boolean boxPrism, boolean pbcX, boolean pbcY, boolean pbcZ, double ax, double ay, double az, double bx, double by, double bz, double cx, double cy, double cz,
+    public void buildGpumd(int number_of_particles, boolean pbcX, boolean pbcY, boolean pbcZ,  IBox box,
                            DoubleCudaPointer g_posx, DoubleCudaPointer g_posy, DoubleCudaPointer g_posz, IntCudaPointer g_type) throws CudaException {
         if (mSortByType) throw new UnsupportedOperationException("build GPUMD NL for sort-by-type");
         
@@ -498,10 +499,10 @@ public class CudaNeighborListGetter implements AutoCloseable {
         @SuppressWarnings("UnnecessaryLocalVariable")
         final int nlocal = number_of_particles;
         mNLocal.set(nlocal);
-        if (boxPrism) {
-            initBox(ax, ay, az, bx, by, bz, cx, cy, cz, pbcX, pbcY, pbcZ);
+        if (box.isPrism()) {
+            initBox(box.ax(), box.ay(), box.az(), box.bx(), box.by(), box.bz(), box.cx(), box.cy(), box.cz(), pbcX, pbcY, pbcZ);
         } else {
-            initBox(ax, by, cz, pbcX, pbcY, pbcZ);
+            initBox(box.x(), box.y(), box.z(), pbcX, pbcY, pbcZ);
         }
         
         mGhostTimer.from();

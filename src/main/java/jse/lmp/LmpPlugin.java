@@ -10,6 +10,7 @@ import jse.parallel.MPI;
 import jse.parallel.MPIException;
 import jse.cptr.*;
 import org.codehaus.groovy.runtime.InvokerHelper;
+import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.File;
@@ -164,7 +165,8 @@ public class LmpPlugin {
         public double single(int i, int j, int itype, int jtype, double rsq, double factor_coul, double factor_lj, DoubleCPointer fforce) throws Exception {
             throw new UnsupportedOperationException("single");
         }
-        private double single_(int i, int j, int itype, int jtype, double rsq, double factor_coul, double factor_lj, long fforce) throws Exception {
+        @ApiStatus.Internal
+        protected final double single_(int i, int j, int itype, int jtype, double rsq, double factor_coul, double factor_lj, long fforce) throws Exception {
             return single(i, j, itype, jtype, rsq, factor_coul, factor_lj, new DoubleCPointer(fforce));
         }
         
@@ -213,7 +215,8 @@ public class LmpPlugin {
          * 在这里打包需要向其他进程送出的数据
          */
         public int packForwardComm(int n, IntCPointer list, DoubleCPointer buf, int pbc_flag, IntCPointer pbc) throws Exception {return 0;}
-        private int packForwardComm_(int n, long list, long buf, int pbc_flag, long pbc) throws Exception {
+        @ApiStatus.Internal
+        protected final int packForwardComm_(int n, long list, long buf, int pbc_flag, long pbc) throws Exception {
             return packForwardComm(n, new IntCPointer(list), new DoubleCPointer(buf), pbc_flag, new IntCPointer(pbc));
         }
         /**
@@ -222,7 +225,8 @@ public class LmpPlugin {
          * 在这里解包其他进程送来的数据
          */
         public void unpackForwardComm(int n, int first, DoubleCPointer buf) throws Exception {}
-        private void unpackForwardComm_(int n, int first, long buf) throws Exception {
+        @ApiStatus.Internal
+        protected final void unpackForwardComm_(int n, int first, long buf) throws Exception {
             unpackForwardComm(n, first, new DoubleCPointer(buf));
         }
         /**
@@ -231,7 +235,8 @@ public class LmpPlugin {
          * 在这里打包需要向其他进程送出的数据
          */
         public int packReverseComm(int n, int first, DoubleCPointer buf) throws Exception {return 0;}
-        private int packReverseComm_(int n, int first, long buf) throws Exception {
+        @ApiStatus.Internal
+        protected final int packReverseComm_(int n, int first, long buf) throws Exception {
             return packReverseComm(n, first, new DoubleCPointer(buf));
         }
         /**
@@ -240,7 +245,8 @@ public class LmpPlugin {
          * 在这里解包其他进程送来的数据
          */
         public void unpackReverseComm(int n, IntCPointer list, DoubleCPointer buf) throws Exception {}
-        private void unpackReverseComm_(int n, long list, long buf) throws Exception {
+        @ApiStatus.Internal
+        protected final void unpackReverseComm_(int n, long list, long buf) throws Exception {
             unpackReverseComm(n, new IntCPointer(list), new DoubleCPointer(buf));
         }
 
@@ -604,7 +610,8 @@ public class LmpPlugin {
          * 在这里打包需要向其他进程送出的数据
          */
         public int packForwardComm(int n, IntCPointer list, DoubleCPointer buf, int pbc_flag, IntCPointer pbc) throws Exception {return 0;}
-        private int packForwardComm_(int n, long list, long buf, int pbc_flag, long pbc) throws Exception {
+        @ApiStatus.Internal
+        protected final int packForwardComm_(int n, long list, long buf, int pbc_flag, long pbc) throws Exception {
             return packForwardComm(n, new IntCPointer(list), new DoubleCPointer(buf), pbc_flag, new IntCPointer(pbc));
         }
         /**
@@ -613,7 +620,8 @@ public class LmpPlugin {
          * 在这里解包其他进程送来的数据
          */
         public void unpackForwardComm(int n, int first, DoubleCPointer buf) throws Exception {}
-        private void unpackForwardComm_(int n, int first, long buf) throws Exception {
+        @ApiStatus.Internal
+        protected final void unpackForwardComm_(int n, int first, long buf) throws Exception {
             unpackForwardComm(n, first, new DoubleCPointer(buf));
         }
         /**
@@ -622,7 +630,8 @@ public class LmpPlugin {
          * 在这里打包需要向其他进程送出的数据
          */
         public int packReverseComm(int n, int first, DoubleCPointer buf) throws Exception {return 0;}
-        private int packReverseComm_(int n, int first, long buf) throws Exception {
+        @ApiStatus.Internal
+        protected final int packReverseComm_(int n, int first, long buf) throws Exception {
             return packReverseComm(n, first, new DoubleCPointer(buf));
         }
         /**
@@ -631,7 +640,8 @@ public class LmpPlugin {
          * 在这里解包其他进程送来的数据
          */
         public void unpackReverseComm(int n, IntCPointer list, DoubleCPointer buf) throws Exception {}
-        private void unpackReverseComm_(int n, long list, long buf) throws Exception  {
+        @ApiStatus.Internal
+        protected final void unpackReverseComm_(int n, long list, long buf) throws Exception  {
             unpackReverseComm(n, new IntCPointer(list), new DoubleCPointer(buf));
         }
         
