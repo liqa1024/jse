@@ -152,17 +152,11 @@ static inline NNAP_DEVICE NNAP_HOST flt_t pow4(flt_t value) noexcept {
     const flt_t value2 = value * value;
     return value2 * value2;
 }
-static inline NNAP_DEVICE NNAP_HOST int numericEqual(double aLHS, double aRHS) noexcept {
-    double tNorm = nnap_abs(aLHS) + nnap_abs(aRHS);
-    if (tNorm < JSE_DBL_MIN_NORMAL * JSE_EPS_MUL) return TRUE;
-    double tDiff = nnap_abs(aLHS - aRHS);
-    return (tDiff <= tNorm * JSE_DBL_EPSILON) ? TRUE : FALSE;
+static inline NNAP_DEVICE NNAP_HOST int nearZero(double aValue) {
+    return (nnap_abs(aValue) < JSE_DBL_MIN_NORMAL * (double)JSE_EPS_MUL) ? TRUE : FALSE;
 }
-static inline NNAP_DEVICE NNAP_HOST int numericEqual(float aLHS, float aRHS) noexcept {
-    float tNorm = nnap_abs(aLHS) + nnap_abs(aRHS);
-    if (tNorm < JSE_FLT_MIN_NORMAL * JSE_EPS_MUL) return TRUE;
-    float tDiff = nnap_abs(aLHS - aRHS);
-    return (tDiff <= tNorm * JSE_FLT_EPSILON) ? TRUE : FALSE;
+static inline NNAP_DEVICE NNAP_HOST int nearZero(float aValue) {
+    return (nnap_abs(aValue) < JSE_FLT_MIN_NORMAL * (float)JSE_EPS_MUL) ? TRUE : FALSE;
 }
 
 

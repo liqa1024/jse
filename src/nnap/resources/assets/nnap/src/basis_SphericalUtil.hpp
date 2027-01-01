@@ -90,7 +90,7 @@ static NNAP_DEVICE NNAP_HOST void calY(flt_t *rY, flt_t aDx, flt_t aDy, flt_t aD
     flt_t cosPhi;
     flt_t sinPhi;
     // avoid nan
-    if (numericEqual(dxy, ZERO)) {
+    if (nearZero(dxy)) {
         cosPhi = ONE;
         sinPhi = ZERO;
     } else {
@@ -168,8 +168,8 @@ static NNAP_DEVICE NNAP_HOST void backwardY(flt_t *aGradY, flt_t *rYPtheta, flt_
     const flt_t dxy = nnap_sqrt(aDx*aDx + aDy*aDy);
     const flt_t cosTheta = aDz * disInv;
     const flt_t sinTheta = dxy * disInv;
-    const int dxyCloseZero = numericEqual(dxy, ZERO);
-    if (dxyCloseZero) {
+    const int dxyNearZero = nearZero(dxy);
+    if (dxyNearZero) {
         // When calculating the gradient of the pole, it is necessary to consider that
         // the two gradients approach the pole in different directions.
         flt_t *rYPthetaX = rYPtheta;
@@ -210,8 +210,8 @@ static NNAP_DEVICE NNAP_HOST void backwardBackwardY(flt_t *rBGradAGradY, flt_t *
     const flt_t dxy = nnap_sqrt(aDx*aDx + aDy*aDy);
     const flt_t cosTheta = aDz * disInv;
     const flt_t sinTheta = dxy * disInv;
-    const int dxyCloseZero = numericEqual(dxy, ZERO);
-    if (dxyCloseZero) {
+    const int dxyNearZero = nearZero(dxy);
+    if (dxyNearZero) {
         flt_t *tYPthetaX = aYPtheta;
         flt_t *tYPthetaY = aYPphi;
         const flt_t tBGradAGradThetaX = aBGradAGradDx*(cosTheta*disInv);
@@ -260,8 +260,8 @@ static NNAP_DEVICE void backwardYGpu(flt_t *aGradAnlm1, flt_t *aGradAnlm2, flt_t
     const flt_t dxy = nnap_sqrt(aDx*aDx + aDy*aDy);
     const flt_t cosTheta = aDz * disInv;
     const flt_t sinTheta = dxy * disInv;
-    const int dxyCloseZero = numericEqual(dxy, ZERO);
-    if (dxyCloseZero) {
+    const int dxyNearZero = nearZero(dxy);
+    if (dxyNearZero) {
         // we cannot recalculate rYPthetaY in aY_rYPphi, so we use symmetry here
         calYPtheta<LMAX>(rYPtheta, aY_rYPphi, ONE, ZERO);
         flt_t rGradThetaX = ZERO, rGradThetaY = ZERO;

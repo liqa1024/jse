@@ -293,7 +293,7 @@ public class POSCAR extends AbstractSettableAtomData {
         // direct 现在无论任何情况都会自动靠近所有接近的整数值
         mDirect.operation().map2this(v -> {
             int tIntV = MathEX.Code.round2int(v);
-            if (Math.abs(v-tIntV) < MathEX.Code.DBL_EPSILON) return tIntV;
+            if (MathEX.Code.nearZero(v-tIntV, 1.0)) return tIntV;
             return v;
         });
         mIsCartesian = false;
@@ -801,10 +801,11 @@ public class POSCAR extends AbstractSettableAtomData {
         IVector aBoxA = rHeader.boxA;
         IVector aBoxB = rHeader.boxB;
         IVector aBoxC = rHeader.boxC;
+        double tRef = (aBoxA.operation().norm1() + aBoxB.operation().norm1() + aBoxC.operation().norm1()) / 3.0;
         boolean tNotPrism =
-               MathEX.Code.numericEqual(aBoxA.get(1), 0.0) && MathEX.Code.numericEqual(aBoxA.get(2), 0.0)
-            && MathEX.Code.numericEqual(aBoxB.get(0), 0.0) && MathEX.Code.numericEqual(aBoxB.get(2), 0.0)
-            && MathEX.Code.numericEqual(aBoxC.get(0), 0.0) && MathEX.Code.numericEqual(aBoxC.get(1), 0.0)
+               MathEX.Code.nearZero(aBoxA.get(1), tRef) && MathEX.Code.nearZero(aBoxA.get(2), tRef)
+            && MathEX.Code.nearZero(aBoxB.get(0), tRef) && MathEX.Code.nearZero(aBoxB.get(2), tRef)
+            && MathEX.Code.nearZero(aBoxC.get(0), tRef) && MathEX.Code.nearZero(aBoxC.get(1), tRef)
             ;
         VaspBox aBox = tNotPrism ?
             new VaspBox(aBoxA.get(0), aBoxB.get(1), aBoxC.get(2), rHeader.boxScale) :

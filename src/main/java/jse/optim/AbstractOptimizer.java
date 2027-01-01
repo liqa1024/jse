@@ -8,8 +8,6 @@ import jse.math.vector.Vectors;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 
-import static jse.math.MathEX.Code.DBL_EPSILON;
-
 /**
  * 通用的优化器类，用于减少重复实现
  * @see IOptimizer
@@ -388,7 +386,7 @@ public abstract class AbstractOptimizer implements IOptimizer {
             return mBreakChecker.call(aStep, aLoss, aLastLoss, aParameterStep);
         }
         if (aStep==0 || Double.isNaN(aLastLoss)) return false;
-        return Math.abs(aLastLoss-aLoss) < Math.abs(aLastLoss)*DBL_EPSILON;
+        return MathEX.Code.nearZero(aLastLoss-aLoss, aLastLoss);
     }
     
     /**

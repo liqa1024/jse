@@ -198,9 +198,12 @@ public abstract class AbstractSettableAtomData extends AbstractAtomData implemen
         if (!isPrism()) return this;
         IBox oBox = box();
         setBox_(oBox.x(), oBox.y(), oBox.z());
-        if (MathEX.Code.numericEqual(oBox.ay(), 0.0) && MathEX.Code.numericEqual(oBox.az(), 0.0) &&
-            MathEX.Code.numericEqual(oBox.bx(), 0.0) && MathEX.Code.numericEqual(oBox.bz(), 0.0) &&
-            MathEX.Code.numericEqual(oBox.cx(), 0.0) && MathEX.Code.numericEqual(oBox.cy(), 0.0)) return this;
+        double tRef = (Math.abs(oBox.ax()) + Math.abs(oBox.ay()) + Math.abs(oBox.az()) +
+                       Math.abs(oBox.bx()) + Math.abs(oBox.by()) + Math.abs(oBox.bz()) +
+                       Math.abs(oBox.cx()) + Math.abs(oBox.cy()) + Math.abs(oBox.cz())) / 3.0;
+        if (MathEX.Code.nearZero(oBox.ay(), tRef) && MathEX.Code.nearZero(oBox.az(), tRef) &&
+            MathEX.Code.nearZero(oBox.bx(), tRef) && MathEX.Code.nearZero(oBox.bz(), tRef) &&
+            MathEX.Code.nearZero(oBox.cx(), tRef) && MathEX.Code.nearZero(oBox.cy(), tRef)) return this;
         validAtomPosition_(aKeepAtomPosition, oBox);
         return this;
     }

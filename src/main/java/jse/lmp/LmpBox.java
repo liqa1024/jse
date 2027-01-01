@@ -65,9 +65,10 @@ public class LmpBox implements IBox {
         double tYZ = (tB.dot(tC) - tXY*tXZ) / tY;
         double tZ = Math.sqrt(tC.dot() - tXZ*tXZ - tYZ*tYZ);
         // 这里同样考虑由于计算误差导致的数值非正交问题
-        if (Math.abs(tXY) < MathEX.Code.DBL_EPSILON) tXY = 0.0;
-        if (Math.abs(tXZ) < MathEX.Code.DBL_EPSILON) tXZ = 0.0;
-        if (Math.abs(tYZ) < MathEX.Code.DBL_EPSILON) tYZ = 0.0;
+        double tRef = (tX + tY + tZ) / 3.0;
+        if (MathEX.Code.nearZero(tXY, tRef)) tXY = 0.0;
+        if (MathEX.Code.nearZero(tXZ, tRef)) tXZ = 0.0;
+        if (MathEX.Code.nearZero(tYZ, tRef)) tYZ = 0.0;
         return new LmpBoxPrism(tX, tY, tZ, tXY, tXZ, tYZ);
     }
 }

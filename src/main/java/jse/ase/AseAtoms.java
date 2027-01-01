@@ -958,10 +958,13 @@ public class AseAtoms extends AbstractSettableAtomData {
                                         double aCellBx, double aCellBy, double aCellBz,
                                         double aCellCx, double aCellCy, double aCellCz,
                                         Map<String, Object> aInfos, Map<String, Object> aArrays, Map<String, Object> aCalcResults) {
+        double tRef = (Math.abs(aCellAx) + Math.abs(aCellAy) + Math.abs(aCellAz) +
+                       Math.abs(aCellBx) + Math.abs(aCellBy) + Math.abs(aCellBz) +
+                       Math.abs(aCellCx) + Math.abs(aCellCy) + Math.abs(aCellCz)) / 3.0;
         boolean tNotPrism =
-               MathEX.Code.numericEqual(aCellAy, 0.0) && MathEX.Code.numericEqual(aCellAz, 0.0)
-            && MathEX.Code.numericEqual(aCellBx, 0.0) && MathEX.Code.numericEqual(aCellBz, 0.0)
-            && MathEX.Code.numericEqual(aCellCx, 0.0) && MathEX.Code.numericEqual(aCellCy, 0.0)
+               MathEX.Code.nearZero(aCellAy, tRef) && MathEX.Code.nearZero(aCellAz, tRef)
+            && MathEX.Code.nearZero(aCellBx, tRef) && MathEX.Code.nearZero(aCellBz, tRef)
+            && MathEX.Code.nearZero(aCellCx, tRef) && MathEX.Code.nearZero(aCellCy, tRef)
             ;
         IBox tCell = tNotPrism ?
             new Box(aCellAx, aCellBy, aCellCz) :

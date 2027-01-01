@@ -1114,10 +1114,11 @@ public class DataXYZ extends AbstractSettableAtomData {
                 }
                 if (!tAnyNaN) {
                     // 判断是否是 prism 并据此创建 Box
+                    double tRef = tVec.operation().norm1() / 3.0;
                     boolean tNotPrism =
-                           MathEX.Code.numericEqual(tVec.get(1), 0.0) && MathEX.Code.numericEqual(tVec.get(2), 0.0)
-                        && MathEX.Code.numericEqual(tVec.get(3), 0.0) && MathEX.Code.numericEqual(tVec.get(5), 0.0)
-                        && MathEX.Code.numericEqual(tVec.get(6), 0.0) && MathEX.Code.numericEqual(tVec.get(7), 0.0)
+                           MathEX.Code.nearZero(tVec.get(1), tRef) && MathEX.Code.nearZero(tVec.get(2), tRef)
+                        && MathEX.Code.nearZero(tVec.get(3), tRef) && MathEX.Code.nearZero(tVec.get(5), tRef)
+                        && MathEX.Code.nearZero(tVec.get(6), tRef) && MathEX.Code.nearZero(tVec.get(7), tRef)
                         ;
                     aBox = tNotPrism ?
                         new Box(tVec.get(0), tVec.get(4), tVec.get(8)) :

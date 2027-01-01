@@ -1788,10 +1788,8 @@ public class TrainerNNAP implements IHasSymbol, ISavable, AutoCloseable {
                 tMinPar[0][i].abs2this();
                 tMaxPar[0][i].operation().operate2this(tMinPar[0][i], Math::max);
                 tSigmaPar[0][i].operation().operate2this(tMuPar[0][i], (lhs, rhs) -> lhs - rhs*rhs);
-                tSigmaPar[0][i].operation().operate2this(tMaxPar[0][i], (v, max) -> {
-                    v = MathEX.Code.numericEqual(v, 0.0) ? 1.0 : Math.sqrt(v);
-                    return Math.max(v, max/mBasisMax);
-                });
+                tSigmaPar[0][i].operation().operate2this(tMuPar[0][i], (v, mu) -> (MathEX.Code.nearZero(v, mu*mu) ? 1.0 : Math.sqrt(v)));
+                tSigmaPar[0][i].operation().operate2this(tMaxPar[0][i], (v, max) -> Math.max(v, max/mBasisMax));
             }
         }
         for (int i = 0; i < tNumTypes; ++i) if ((tShareNorm && i!=0) || (!tShareNorm && (mNNAP.mBasis[i] instanceof MirrorBasis))) {

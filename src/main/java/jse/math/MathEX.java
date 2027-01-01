@@ -387,8 +387,8 @@ public class MathEX {
             double tSinTheta = tXY / aDis;
             double tCosPhi;
             double tSinPhi;
-            // 注意避免 NaN 的情况
-            if (Code.numericEqual(tXY, 0.0)) {
+            // 只需要做避免 NaN 的处理
+            if (Code.nearZero(tXY)) {
                 tCosPhi = 1.0;
                 tSinPhi = 0.0;
             } else {
@@ -466,8 +466,8 @@ public class MathEX {
             double tSinTheta = tXY / aDis;
             double tCosPhi;
             double tSinPhi;
-            // 注意避免 NaN 的情况
-            if (Code.numericEqual(tXY, 0.0)) {
+            // 只需要做避免 NaN 的处理
+            if (Code.nearZero(tXY)) {
                 tCosPhi = 1.0;
                 tSinPhi = 0.0;
             } else {
@@ -558,7 +558,7 @@ public class MathEX {
             double cosTheta = aDz / tDis;
             double sinTheta = dxy / tDis;
             // 只需要做避免 NaN 的处理，但对于梯度需要考虑不同方向趋近于 0 的情况，最终化简得到下面的形式
-            final boolean dxyCloseZero = Code.numericEqual(dxy, 0.0);
+            final boolean dxyCloseZero = Code.nearZero(dxy);
             if (dxyCloseZero) {
                 IVector rDestGradThetaX = rDestGradTheta;
                 IVector rDestGradThetaY = rDestGradPhi;
@@ -676,8 +676,8 @@ public class MathEX {
             double tSinTheta = tXY / aDis;
             double tCosPhi;
             double tSinPhi;
-            // 注意避免 NaN 的情况
-            if (Code.numericEqual(tXY, 0.0)) {
+            // 只需要做避免 NaN 的处理
+            if (Code.nearZero(tXY)) {
                 tCosPhi = 1.0;
                 tSinPhi = 0.0;
             } else {
@@ -751,8 +751,8 @@ public class MathEX {
             double tSinTheta = tXY / aDis;
             double tCosPhi;
             double tSinPhi;
-            // 注意避免 NaN 的情况
-            if (Code.numericEqual(tXY, 0.0)) {
+            // 只需要做避免 NaN 的处理
+            if (Code.nearZero(tXY)) {
                 tCosPhi = 1.0;
                 tSinPhi = 0.0;
             } else {
@@ -807,7 +807,7 @@ public class MathEX {
                 // 特殊处理 aY == 0.0 的情况，避免出现 NaN，此时除了 Pl0 全部都会是 0.0，
                 // 顺便也处理 aY ≈ 0 的情况，保证至少结果不会偏离太远，
                 // 当然这样会导致结果出现较大误差，如果需要更高精度可以使用 Full 版本的算法
-                if (Code.numericEqual(tPll, 0.0)) {
+                if (Code.nearZero(tPll, aX)) {
                     // 这里需要从 l 方向从 0 开始遍历，使用 rDest 暂存中间结果
                     double tP00 = 0.28209479177387814347403972578039;
                     rDest.set(0, tP00);
@@ -1308,6 +1308,16 @@ public class MathEX {
             double tNorm = Math.abs(aLHS) + Math.abs(aRHS);
             if (tNorm < Double.MIN_NORMAL * EPS_MUL) return false; // 两个值都为零的情况，比这个值更小时乘以 epsilon() 会失效
             return aRHS - aLHS > tNorm * DBL_EPSILON;
+        }
+        public static boolean nearZero(double aValue, double aRef) {
+            final double tRef = Math.abs(aRef);
+            if (tRef * DBL_EPSILON < Double.MIN_NORMAL * EPS_MUL) {
+                return nearZero(aValue);
+            }
+            return Math.abs(aValue) < tRef * DBL_EPSILON;
+        }
+        public static boolean nearZero(double aValue) {
+            return Math.abs(aValue) < Double.MIN_NORMAL * EPS_MUL;
         }
         public final static int EPS_MUL = 8;
         public final static double DBL_EPSILON = 1.0e-10;

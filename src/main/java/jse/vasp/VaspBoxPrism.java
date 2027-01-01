@@ -76,10 +76,10 @@ public final class VaspBoxPrism extends VaspBox {
         );
         // direct 需要考虑计算误差带来的出边界的问题，现在支持自动靠近所有整数值
         int tIntX = MathEX.Code.round2int(rCartesian.mX);
-        if (Math.abs(rCartesian.mX-tIntX) < MathEX.Code.DBL_EPSILON) rCartesian.mX = tIntX;
+        if (MathEX.Code.nearZero(rCartesian.mX-tIntX, 1.0)) rCartesian.mX = tIntX;
         int tIntY = MathEX.Code.round2int(rCartesian.mY);
-        if (Math.abs(rCartesian.mY-tIntY) < MathEX.Code.DBL_EPSILON) rCartesian.mY = tIntY;
+        if (MathEX.Code.nearZero(rCartesian.mY-tIntY, 1.0)) rCartesian.mY = tIntY;
         int tIntZ = MathEX.Code.round2int(rCartesian.mZ);
-        if (Math.abs(rCartesian.mZ-tIntZ) < MathEX.Code.DBL_EPSILON) rCartesian.mZ = tIntZ;
+        if (MathEX.Code.nearZero(rCartesian.mZ-tIntZ, 1.0)) rCartesian.mZ = tIntZ;
     }
 }
