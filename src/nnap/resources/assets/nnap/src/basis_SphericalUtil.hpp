@@ -146,39 +146,89 @@ static NNAP_DEVICE NNAP_HOST void calYPtheta_(flt_t *rYPtheta, flt_t *aY, flt_t 
     }}
 }
 template <int LMAX>
-static NNAP_DEVICE NNAP_HOST void calYPthetaPphi_(flt_t *rYPtheta, flt_t *rYPphi, flt_t *aY, flt_t aCosPhi, flt_t aSinPhi) noexcept {
+static NNAP_DEVICE NNAP_HOST void calYPphi(flt_t *rYPphi, flt_t *aY) noexcept {
 // >>> NNAPGEN REPEAT
-    calYPtheta_<__NNAPGENS_X__>(rYPtheta, aY, aCosPhi, aSinPhi);
     calYPphi_<__NNAPGENS_X__>(rYPphi, aY);
     if (LMAX==__NNAPGENS_X__) return;
 // <<< NNAPGEN REPEAT 0..12
 }
 template <int LMAX>
-static NNAP_DEVICE NNAP_HOST void calYPthetaPphi(flt_t *rYPtheta, flt_t *rYPphi, flt_t *aY, flt_t aDx, flt_t aDy, flt_t aDz, flt_t aDis,
-                                                 flt_t &rThetaPx, flt_t &rThetaPy, flt_t &rThetaPz, flt_t &rPhiPx, flt_t &rPhiPy) noexcept {
+static NNAP_DEVICE NNAP_HOST void calYPtheta(flt_t *rYPtheta, flt_t *aY, flt_t aCosPhi, flt_t aSinPhi) noexcept {
+// >>> NNAPGEN REPEAT
+    calYPtheta_<__NNAPGENS_X__>(rYPtheta, aY, aCosPhi, aSinPhi);
+    if (LMAX==__NNAPGENS_X__) return;
+// <<< NNAPGEN REPEAT 0..12
+}
+template <int LMAX>
+static NNAP_DEVICE NNAP_HOST void backwardY(flt_t *aGradY, flt_t *rYPtheta, flt_t *rYPphi,
+                                            flt_t *aY, flt_t aDx, flt_t aDy, flt_t aDz, flt_t aDis,
+                                            flt_t &rGradDx, flt_t &rGradDy, flt_t &rGradDz) noexcept {
     constexpr int tLMAll = (LMAX+1)*(LMAX+1);
+    const flt_t disInv = ONE / aDis;
     const flt_t dxy = nnap_sqrt(aDx*aDx + aDy*aDy);
-    const flt_t cosTheta = aDz / aDis;
-    const flt_t sinTheta = dxy / aDis;
+    const flt_t cosTheta = aDz * disInv;
+    const flt_t sinTheta = dxy * disInv;
     const int dxyCloseZero = numericEqual(dxy, ZERO);
-    flt_t cosPhi, sinPhi;
     if (dxyCloseZero) {
-        cosPhi = ONE;
-        sinPhi = ZERO;
+        // When calculating the gradient of the pole, it is necessary to consider that
+        // the two gradients approach the pole in different directions.
+        flt_t *rYPthetaX = rYPtheta;
+        flt_t *rYPthetaY = rYPphi;
+        calYPtheta<LMAX>(rYPthetaX, aY, ONE, ZERO);
+        calYPtheta<LMAX>(rYPthetaY, aY, ZERO, ONE);
+        flt_t rGradThetaX = ZERO, rGradThetaY = ZERO;
+        for (int k = 0; k < tLMAll; ++k) {
+            const flt_t subGradY = aGradY[k];
+            rGradThetaX += subGradY*rYPthetaX[k];
+            rGradThetaY += subGradY*rYPthetaY[k];
+        }
+        rGradDx += rGradThetaX*(cosTheta*disInv);
+        rGradDy += rGradThetaY*(cosTheta*disInv);
     } else {
-        cosPhi = aDx / dxy;
-        sinPhi = aDy / dxy;
+        const flt_t dxyInv = ONE / dxy;
+        const flt_t cosPhi = aDx * dxyInv;
+        const flt_t sinPhi = aDy * dxyInv;
+        calYPtheta<LMAX>(rYPtheta, aY, cosPhi, sinPhi);
+        calYPphi<LMAX>(rYPphi, aY);
+        flt_t rGradTheta = ZERO, rGradPhi = ZERO;
+        for (int k = 0; k < tLMAll; ++k) {
+            const flt_t subGradY = aGradY[k];
+            rGradTheta += subGradY*rYPtheta[k];
+            rGradPhi += subGradY*rYPphi[k];
+        }
+        rGradDx += rGradTheta*(cosTheta*cosPhi*disInv) + rGradPhi*(-sinPhi*dxyInv);
+        rGradDy += rGradTheta*(cosTheta*sinPhi*disInv) + rGradPhi*( cosPhi*dxyInv);
+        rGradDz += rGradTheta*(-sinTheta*disInv);
     }
-    calYPthetaPphi_<LMAX>(rYPtheta, rYPphi, aY, cosPhi, sinPhi);
+}
+template <int LMAX>
+static NNAP_DEVICE NNAP_HOST void backwardBackwardY(flt_t *rBGradAGradY, flt_t *aYPtheta, flt_t *aYPphi,
+                                                    flt_t aDx, flt_t aDy, flt_t aDz, flt_t aDis,
+                                                    flt_t aBGradAGradDx, flt_t aBGradAGradDy, flt_t aBGradAGradDz) noexcept {
+    constexpr int tLMAll = (LMAX+1)*(LMAX+1);
+    const flt_t disInv = ONE / aDis;
+    const flt_t dxy = nnap_sqrt(aDx*aDx + aDy*aDy);
+    const flt_t cosTheta = aDz * disInv;
+    const flt_t sinTheta = dxy * disInv;
+    const int dxyCloseZero = numericEqual(dxy, ZERO);
     if (dxyCloseZero) {
-        // fix singularity
-        fill<tLMAll>(rYPphi, ZERO);
+        flt_t *tYPthetaX = aYPtheta;
+        flt_t *tYPthetaY = aYPphi;
+        const flt_t tBGradAGradThetaX = aBGradAGradDx*(cosTheta*disInv);
+        const flt_t tBGradAGradThetaY = aBGradAGradDy*(cosTheta*disInv);
+        for (int k = 0; k < tLMAll; ++k) {
+            rBGradAGradY[k] += tBGradAGradThetaX*tYPthetaX[k] + tBGradAGradThetaY*tYPthetaY[k];
+        }
+    } else {
+        const flt_t dxyInv = ONE / dxy;
+        const flt_t cosPhi = aDx * dxyInv;
+        const flt_t sinPhi = aDy * dxyInv;
+        const flt_t tBGradAGradTheta = aBGradAGradDx*(cosTheta*cosPhi*disInv) + aBGradAGradDy*(cosTheta*sinPhi*disInv) + aBGradAGradDz*(-sinTheta*disInv);
+        const flt_t tBGradAGradPhi = aBGradAGradDx*(-sinPhi*dxyInv) + aBGradAGradDy*(cosPhi*dxyInv);
+        for (int k = 0; k < tLMAll; ++k) {
+            rBGradAGradY[k] += tBGradAGradTheta*aYPtheta[k] + tBGradAGradPhi*aYPphi[k];
+        }
     }
-    rThetaPx =  cosTheta*cosPhi/aDis;
-    rThetaPy =  cosTheta*sinPhi/aDis;
-    rThetaPz = -sinTheta/aDis;
-    rPhiPx = dxyCloseZero ? ZERO : (-sinPhi/dxy);
-    rPhiPy = dxyCloseZero ? ZERO : ( cosPhi/dxy);
 }
 
 
@@ -195,62 +245,53 @@ static NNAP_DEVICE void calYPphiGpu_(flt_t *aY_rYPphi) noexcept {
     }
 }
 template <int LMAX>
-static NNAP_DEVICE void calYPthetaPphiGpu_(flt_t *rYPtheta, flt_t *aY_rYPphi, flt_t aCosPhi, flt_t aSinPhi) noexcept {
-    // >>> NNAPGEN REPEAT
-    calYPtheta_<__NNAPGENS_X__>(rYPtheta, aY_rYPphi, aCosPhi, aSinPhi);
+static NNAP_DEVICE void calYPphiGpu(flt_t *aY_rYPphi) noexcept {
+// >>> NNAPGEN REPEAT
     calYPphiGpu_<__NNAPGENS_X__>(aY_rYPphi);
     if (LMAX==__NNAPGENS_X__) return;
-    // <<< NNAPGEN REPEAT 0..12
+// <<< NNAPGEN REPEAT 0..12
 }
-template <int LMAX>
-static NNAP_DEVICE void calYPthetaPphiGpu(flt_t *rYPtheta, flt_t *aY_rYPphi, flt_t aDx, flt_t aDy, flt_t aDz, flt_t aDis,
-                                          flt_t &rThetaPx, flt_t &rThetaPy, flt_t &rThetaPz, flt_t &rPhiPx, flt_t &rPhiPy) noexcept {
+template <int LMAX, int TWO_PASS>
+static NNAP_DEVICE void backwardYGpu(flt_t *aGradAnlm1, flt_t *aGradAnlm2, flt_t aFcRnp1, flt_t aFcRnp2,
+                                     flt_t *rYPtheta, flt_t *aY_rYPphi, flt_t aDx, flt_t aDy, flt_t aDz, flt_t aDis,
+                                     flt_t &rGradDx, flt_t &rGradDy, flt_t &rGradDz) noexcept {
     constexpr int tLMAll = (LMAX+1)*(LMAX+1);
+    const flt_t disInv = ONE / aDis;
     const flt_t dxy = nnap_sqrt(aDx*aDx + aDy*aDy);
-    const flt_t cosTheta = aDz / aDis;
-    const flt_t sinTheta = dxy / aDis;
+    const flt_t cosTheta = aDz * disInv;
+    const flt_t sinTheta = dxy * disInv;
     const int dxyCloseZero = numericEqual(dxy, ZERO);
-    flt_t cosPhi, sinPhi;
     if (dxyCloseZero) {
-        cosPhi = ONE;
-        sinPhi = ZERO;
+        // we cannot recalculate rYPthetaY in aY_rYPphi, so we use symmetry here
+        calYPtheta<LMAX>(rYPtheta, aY_rYPphi, ONE, ZERO);
+        flt_t rGradThetaX = ZERO, rGradThetaY = ZERO;
+        for (int l = 1; l <= LMAX; ++l) {
+            const int tIdxPP = l*l + l + 1;
+            const int tIdxMM = l*l + l - 1;
+            rGradThetaX += rYPtheta[tIdxPP] * (TWO_PASS ? (aGradAnlm1[tIdxPP]*aFcRnp1 + aGradAnlm2[tIdxPP]*aFcRnp2) : (aGradAnlm1[tIdxPP]*aFcRnp1));
+            rGradThetaY += rYPtheta[tIdxPP] * (TWO_PASS ? (aGradAnlm1[tIdxMM]*aFcRnp1 + aGradAnlm2[tIdxMM]*aFcRnp2) : (aGradAnlm1[tIdxMM]*aFcRnp1));
+        }
+        rGradDx += rGradThetaX*(cosTheta*disInv);
+        rGradDy += rGradThetaY*(cosTheta*disInv);
     } else {
-        cosPhi = aDx / dxy;
-        sinPhi = aDy / dxy;
+        const flt_t dxyInv = ONE / dxy;
+        const flt_t cosPhi = aDx * dxyInv;
+        const flt_t sinPhi = aDy * dxyInv;
+        calYPtheta<LMAX>(rYPtheta, aY_rYPphi, cosPhi, sinPhi);
+        calYPphiGpu<LMAX>(aY_rYPphi);
+        flt_t rGradTheta = ZERO, rGradPhi = ZERO;
+        // backward in single loop for save cache
+        for (int k = 0; k < tLMAll; ++k) {
+            const flt_t subGradY = TWO_PASS ?
+                (aGradAnlm1[k]*aFcRnp1 + aGradAnlm2[k]*aFcRnp2) :
+                (aGradAnlm1[k]*aFcRnp1);
+            rGradTheta += subGradY*rYPtheta[k];
+            rGradPhi += subGradY*aY_rYPphi[k];
+        }
+        rGradDx += rGradTheta*(cosTheta*cosPhi*disInv) + rGradPhi*(-sinPhi*dxyInv);
+        rGradDy += rGradTheta*(cosTheta*sinPhi*disInv) + rGradPhi*( cosPhi*dxyInv);
+        rGradDz += rGradTheta*(-sinTheta*disInv);
     }
-    calYPthetaPphiGpu_<LMAX>(rYPtheta, aY_rYPphi, cosPhi, sinPhi);
-    if (dxyCloseZero) {
-        // fix singularity
-        fill<tLMAll>(aY_rYPphi, ZERO);
-    }
-    rThetaPx =  cosTheta*cosPhi/aDis;
-    rThetaPy =  cosTheta*sinPhi/aDis;
-    rThetaPz = -sinTheta/aDis;
-    rPhiPx = dxyCloseZero ? ZERO : (-sinPhi/dxy);
-    rPhiPy = dxyCloseZero ? ZERO : ( cosPhi/dxy);
-}
-
-
-static inline NNAP_DEVICE NNAP_HOST void calthetaPhiPxyz(flt_t aDx, flt_t aDy, flt_t aDz, flt_t aDis,
-                                                         flt_t &rThetaPx, flt_t &rThetaPy, flt_t &rThetaPz,
-                                                         flt_t &rPhiPx, flt_t &rPhiPy) noexcept {
-    const flt_t dxy = nnap_sqrt(aDx*aDx + aDy*aDy);
-    const flt_t cosTheta = aDz / aDis;
-    const flt_t sinTheta = dxy / aDis;
-    const int dxyCloseZero = numericEqual(dxy, ZERO);
-    flt_t cosPhi, sinPhi;
-    if (dxyCloseZero) {
-        cosPhi = ONE;
-        sinPhi = ZERO;
-    } else {
-        cosPhi = aDx / dxy;
-        sinPhi = aDy / dxy;
-    }
-    rThetaPx =  cosTheta*cosPhi/aDis;
-    rThetaPy =  cosTheta*sinPhi/aDis;
-    rThetaPz = -sinTheta/aDis;
-    rPhiPx = dxyCloseZero ? ZERO : (-sinPhi/dxy);
-    rPhiPy = dxyCloseZero ? ZERO : ( cosPhi/dxy);
 }
 
 

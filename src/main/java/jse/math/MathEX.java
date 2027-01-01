@@ -555,6 +555,8 @@ public class MathEX {
             
             double tDis = Math.sqrt(aDx*aDx + aDy*aDy + aDz*aDz);
             double dxy = Math.sqrt(aDx*aDx + aDy*aDy);
+            double cosTheta = aDz / tDis;
+            double sinTheta = dxy / tDis;
             // 只需要做避免 NaN 的处理，但对于梯度需要考虑不同方向趋近于 0 的情况，最终化简得到下面的形式
             final boolean dxyCloseZero = Code.numericEqual(dxy, 0.0);
             if (dxyCloseZero) {
@@ -564,19 +566,17 @@ public class MathEX {
                     calYPtheta_(l, rDestGradThetaX, aY, 1, 0);
                     calYPtheta_(l, rDestGradThetaY, aY, 0, 1);
                 }
-                rDestGradThetaX.operation().multiply2dest(1/tDis, rDestGradX);
-                rDestGradThetaY.operation().multiply2dest(1/tDis, rDestGradY);
+                rDestGradThetaX.operation().multiply2dest(cosTheta/tDis, rDestGradX);
+                rDestGradThetaY.operation().multiply2dest(cosTheta/tDis, rDestGradY);
                 rDestGradZ.fill(0.0);
             } else {
-                double cosTheta = aDz / tDis;
-                double sinTheta = dxy / tDis;
                 double cosPhi = aDx / dxy;
                 double sinPhi = aDy / dxy;
                 calYPthetaPphi_(aLMax, rDestGradTheta, rDestGradPhi, aY, cosPhi, sinPhi);
                 rDestGradTheta.operation().multiply2dest(cosTheta*cosPhi/tDis, rDestGradX);
                 rDestGradTheta.operation().multiply2dest(cosTheta*sinPhi/tDis, rDestGradY);
                 rDestGradTheta.operation().multiply2dest(-sinTheta/tDis, rDestGradZ);
-                // 这里由于存在 GradPhi 还是会在极点处数值不稳定，总之之后换非递推公式形式来解决
+                // 这里由于存在 GradPhi 还是会在极点附近数值不稳定，总之之后换非递推公式形式来解决
                 rDestGradX.operation().mplus2this(rDestGradPhi, -sinPhi/dxy);
                 rDestGradY.operation().mplus2this(rDestGradPhi,  cosPhi/dxy);
             }

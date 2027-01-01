@@ -153,8 +153,7 @@ static NNAP_DEVICE void backwardAnlmGpu(int nb, int bi, int np,
         const flt_t fc = calFc(dis, aRCut);
         
         // grad anlm -> grad xyz
-        flt_t thetaPx, thetaPy, thetaPz, phiPx, phiPy;
-        flt_t rAGradj = ZERO, rAGradThetaj = ZERO, rAGradPhij = ZERO;
+        flt_t rAGradDx = ZERO, rAGradDy = ZERO, rAGradDz = ZERO;
         const int tParamShift = (typej-1)*(SIZE_NP*(NMAX+1)) + np*(NMAX+1);
         if (TWO_PASS) {
             const flt_t *tWeight1 = aParams+tParamShift, *tWeight2 = aParams+tParamShift+(NMAX+1);
@@ -164,39 +163,35 @@ static NNAP_DEVICE void backwardAnlmGpu(int nb, int bi, int np,
                 tRnp1 += subRn*tWeight1[k];
                 tRnp2 += subRn*tWeight2[k];
             }
-            // cal grad fc & Rnp here, for no use Y later
+            /// cal grad fc & Rnp here, for no use Y later
             flt_t tAGradFcRnp1 = ZERO, tAGradFcRnp2 = ZERO;
             for (int k = 0; k < tLMAll; ++k) {
                 const flt_t subY = bY[k];
                 tAGradFcRnp1 += aAGradAnlm1[k]*subY;
                 tAGradFcRnp2 += aAGradAnlm2[k]*subY;
             }
-            // cal RnGrad, fcGrag
+            // backward Rn fc
             flt_t *tRnGrad = bRn;
             calRnGrad<NMAX>(tRnGrad, dis, aRCut);
             const flt_t fcGrad = calFcGrad(dis, aRCut);
-            // gradRnp to gradRn (cache optim)
+            /// gradRnp to gradRn (cache optim)
             flt_t tRnp1Grad = ZERO, tRnp2Grad = ZERO;
             for (int k = 0; k < (NMAX+1); ++k) {
                 const flt_t subRnGrad = tRnGrad[k];
                 tRnp1Grad += subRnGrad*tWeight1[k];
                 tRnp2Grad += subRnGrad*tWeight2[k];
             }
-            rAGradj += (tAGradFcRnp1*tRnp1Grad + tAGradFcRnp2*tRnp2Grad) * fc;
-            rAGradj += (tAGradFcRnp1*tRnp1 + tAGradFcRnp2*tRnp2) * fcGrad;
-            
-            // cal YlmPthetaPphi
-            calYPthetaPphiGpu<LMAXMAX>(
+            const flt_t tAGradj = (tAGradFcRnp1*tRnp1Grad + tAGradFcRnp2*tRnp2Grad) * fc +
+                                  (tAGradFcRnp1*tRnp1 + tAGradFcRnp2*tRnp2) * fcGrad;
+            rAGradDx += tAGradj*dx;
+            rAGradDy += tAGradj*dy;
+            rAGradDz += tAGradj*dz;
+            // backward Ylm
+            backwardYGpu<LMAXMAX, TWO_PASS>(
+                aAGradAnlm1, aAGradAnlm2, fc*tRnp1, fc*tRnp2,
                 bYPtheta, bY, dx, dy, dz, dis,
-                thetaPx, thetaPy, thetaPz, phiPx, phiPy
+                rAGradDx, rAGradDy, rAGradDz
             );
-            // backward in single loop for save cache
-            tRnp1 *= fc; tRnp2 *= fc;
-            for (int k = 0; k < tLMAll; ++k) {
-                const flt_t subAGradY = aAGradAnlm1[k]*tRnp1 + aAGradAnlm2[k]*tRnp2;
-                rAGradThetaj += subAGradY*bYPtheta[k];
-                rAGradPhij += subAGradY*bY[k]; // bY <-> bYPphi
-            }
         } else {
             const flt_t tRnp = dot<NMAX+1>(bRn, aParams+tParamShift);
             // cal grad fc & Rnp here, for no use Y later
@@ -206,29 +201,22 @@ static NNAP_DEVICE void backwardAnlmGpu(int nb, int bi, int np,
             calRnGrad<NMAX>(tRnGrad, dis, aRCut);
             const flt_t fcGrad = calFcGrad(dis, aRCut);
             // gradRnp to gradRn (cache optim)
-            rAGradj += tAGradFcRnp*fc * dot<NMAX+1>(aParams+tParamShift, tRnGrad);
-            rAGradj += tAGradFcRnp*tRnp * fcGrad;
-        
-            // cal YlmPthetaPphi
-            calYPthetaPphiGpu<LMAXMAX>(
+            const flt_t tAGradj = (tAGradFcRnp*fc * dot<NMAX+1>(aParams+tParamShift, tRnGrad)) +
+                                  (tAGradFcRnp*tRnp * fcGrad);
+            rAGradDx += tAGradj*dx;
+            rAGradDy += tAGradj*dy;
+            rAGradDz += tAGradj*dz;
+            // backward Ylm
+            backwardYGpu<LMAXMAX, TWO_PASS>(
+                aAGradAnlm1, NULL, fc*tRnp, ZERO,
                 bYPtheta, bY, dx, dy, dz, dis,
-                thetaPx, thetaPy, thetaPz, phiPx, phiPy
+                rAGradDx, rAGradDy, rAGradDz
             );
-            // backward in single loop for save cache
-            const flt_t subFcRnp = fc*tRnp;
-            for (int k = 0; k < tLMAll; ++k) {
-                const flt_t subAGradY = aAGradAnlm1[k]*subFcRnp;
-                rAGradThetaj += subAGradY*bYPtheta[k];
-                rAGradPhij += subAGradY*bY[k]; // bY <-> bYPphi
-            }
         }
         // to grad xyz
-        const flt_t fxj = rAGradj*dx + rAGradThetaj*thetaPx + rAGradPhij*phiPx;
-        const flt_t fyj = rAGradj*dy + rAGradThetaj*thetaPy + rAGradPhij*phiPy;
-        const flt_t fzj = rAGradj*dz + rAGradThetaj*thetaPz;
-        rGradNlDx[(size_t)jj*nb + bi] += fxj;
-        rGradNlDy[(size_t)jj*nb + bi] += fyj;
-        rGradNlDz[(size_t)jj*nb + bi] += fzj;
+        rGradNlDx[(size_t)jj*nb + bi] += rAGradDx;
+        rGradNlDy[(size_t)jj*nb + bi] += rAGradDy;
+        rGradNlDz[(size_t)jj*nb + bi] += rAGradDz;
     }
 }
 template <int WTYPE, int MTYPE, int NMAX, int LMAX, int L3MAX, int L4MAX, int SIZE_NP>
@@ -500,32 +488,28 @@ static void backwardAnlm(int ctype,
             backwardMplusAnlmWt<NMAX+1, LMAXMAX>(aAGradAnlm, tAGradAnlmWt, wt, tY, rAGradY, fc, rAGradFc, tRn, rAGradRn);
         }
         if (!GRAD_PARAM) {
-            // cal RnGrad, fcGrag
+            flt_t rAGradDx = ZERO, rAGradDy = ZERO, rAGradDz = ZERO;
+            // backward Rn fc
             if (REQUIRE_CACHE) rRnGrad = rNlRnGrad + jj*(NMAX+1);
             calRnGrad<NMAX>(rRnGrad, dis, aRCut);
-            flt_t fcGrad = calFcGrad(dis, aRCut);
+            const flt_t fcGrad = calFcGrad(dis, aRCut);
             if (REQUIRE_CACHE) rNlFcGrad[jj] = fcGrad;
-            // cal YlmPthetaPphi
+            const flt_t tAGradj = dot<NMAX+1>(rAGradRn, rRnGrad) + rAGradFc*fcGrad;
+            rAGradDx += tAGradj*dx;
+            rAGradDy += tAGradj*dy;
+            rAGradDz += tAGradj*dz;
+            // backward Ylm
             if (REQUIRE_CACHE) {
                 rYPtheta = rNlYPtheta + jj*tLMAll;
                 rYPphi = rNlYPphi + jj*tLMAll;
             }
-            flt_t thetaPx, thetaPy, thetaPz, phiPx, phiPy;
-            calYPthetaPphi<LMAXMAX>(
-                rYPtheta, rYPphi, tY, dx, dy, dz, dis,
-                thetaPx, thetaPy, thetaPz, phiPx, phiPy
+            backwardY<LMAXMAX>(
+                rAGradY, rYPtheta, rYPphi, tY, dx, dy, dz, dis,
+                rAGradDx, rAGradDy, rAGradDz
             );
-            flt_t rAGradj = dot<NMAX+1>(rAGradRn, rRnGrad);
-            rAGradj += rAGradFc*fcGrad;
-            flt_t rAGradThetaj = ZERO, rAGradPhij = ZERO;
-            for (int k = 0; k < tLMAll; ++k) {
-                const flt_t subAGradY = rAGradY[k];
-                rAGradThetaj += subAGradY*rYPtheta[k];
-                rAGradPhij += subAGradY*rYPphi[k];
-            }
-            rAGradNlDx[jj] += rAGradj*dx + rAGradThetaj*thetaPx + rAGradPhij*phiPx;
-            rAGradNlDy[jj] += rAGradj*dy + rAGradThetaj*thetaPy + rAGradPhij*phiPy;
-            rAGradNlDz[jj] += rAGradj*dz + rAGradThetaj*thetaPz;
+            rAGradNlDx[jj] += rAGradDx;
+            rAGradNlDy[jj] += rAGradDy;
+            rAGradNlDz[jj] += rAGradDz;
         }
     }
 }
@@ -642,24 +626,16 @@ static void backwardBackwardAnlm(int ctype,
         // get YGrad
         flt_t *tYPtheta = tNlYPtheta + jj*tLMAll;
         flt_t *tYPphi = tNlYPphi + jj*tLMAll;
-        // cal theta phi pxyz
-        flt_t thetaPx, thetaPy, thetaPz, phiPx, phiPy;
-        calthetaPhiPxyz(
-            dx, dy, dz, dis,
-            thetaPx, thetaPy, thetaPz,
-            phiPx, phiPy
-        );
         // grad grad xyz to grad grad fc, Rn & Y
-        const flt_t tBGradAGradj = tBGradFxj*dx + tBGradFyj*dy + tBGradFzj*dz;
-        const flt_t tBGradAGradThetaj = tBGradFxj*thetaPx + tBGradFyj*thetaPy + tBGradFzj*thetaPz;
-        const flt_t tBGradAGradPhij = tBGradFxj*phiPx + tBGradFyj*phiPy;
         fill<NMAX+1>(rBGradAGradRn, ZERO);
         fill<tLMAll>(rBGradAGradY, ZERO);
+        const flt_t tBGradAGradj = tBGradFxj*dx + tBGradFyj*dy + tBGradFzj*dz;
         flt_t tBGradAGradFc = tBGradAGradj*fcGrad;
         mplus<NMAX+1>(rBGradAGradRn, tBGradAGradj, tRnGrad);
-        for (int k = 0; k < tLMAll; ++k) {
-            rBGradAGradY[k] += tBGradAGradThetaj*tYPtheta[k] + tBGradAGradPhij*tYPphi[k];
-        }
+        backwardBackwardY<LMAXMAX>(
+            rBGradAGradY, tYPtheta, tYPphi, dx, dy, dz, dis,
+            tBGradFxj, tBGradFyj, tBGradFzj
+        );
         // grad grad fc, Rn & Y to grad grad anlm
         if (WTYPE==WTYPE_RFUSE || WTYPE==WTYPE_FUSE || WTYPE==WTYPE_EXFUSE) {
             const int tParamShift = (typej-1)*(SIZE_NP*(NMAX+1));
