@@ -28,7 +28,7 @@ namespace JSE_NNAP {
 template <int CTYPE_GEN>
 static NNAP_DEVICE int fpForwardGpu(int nb, int bi, int ctype,
     int *aMgNlSize, int *aMgNlIdx, flt_t *rFp,
-    flt_t *posx, flt_t *posy, flt_t *posz, int *type,
+    double *posx, double *posy, double *posz, int *type,
     flt_t **aFpHyperParam, flt_t **aFpParam) noexcept {
     
     int flag = 1;
@@ -138,7 +138,7 @@ static NNAP_DEVICE int normedNnBackwardGpu(int ctype,
 template <int CTYPE_GEN>
 static NNAP_DEVICE int fpBackwardGpu(int nb, int bi, int ctype,
     int *aMgNlSize, int *aMgNlIdx, flt_t *aAGradFp,
-    flt_t *posx, flt_t *posy, flt_t *posz, int *type,
+    double *posx, double *posy, double *posz, int *type,
     flt_t *rGradNlDx, flt_t *rGradNlDy, flt_t *rGradNlDz,
     flt_t **aFpHyperParam, flt_t **aFpParam) noexcept {
     

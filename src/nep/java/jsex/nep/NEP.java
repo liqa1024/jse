@@ -216,10 +216,11 @@ public class NEP extends AbstractPairPotential {
     // cuda stuff
     private final AccumulatedTimer mCudaCopyTimer = new AccumulatedTimer(), mCudaComputeTimer = new AccumulatedTimer();
     public double cudaNlTime() {
+        if (mCudaNlGetter == null) return 0.0;
         return mCudaNlGetter.ghostTime() + mCudaNlGetter.nlTime() + mCudaNlGetter.cellTime();
     }
     public double cudaCopyTime() {
-        return mCudaCopyTimer.get() + mCudaNlGetter.copyTime();
+        return mCudaCopyTimer.get() + (mCudaNlGetter==null ? 0.0 : mCudaNlGetter.copyTime());
     }
     public double cudaComputeTime() {
         return mCudaComputeTimer.get();
@@ -227,7 +228,7 @@ public class NEP extends AbstractPairPotential {
     public void resetCudaTimer() {
         mCudaCopyTimer.reset();
         mCudaComputeTimer.reset();
-        mCudaNlGetter.resetTimer();
+        if (mCudaNlGetter!=null) mCudaNlGetter.resetTimer();
     }
     private boolean mCudaLmpInited = false;
     private void initLmpDataCuda_(PairNEP aPair) throws CudaException {
@@ -254,6 +255,7 @@ public class NEP extends AbstractPairPotential {
         if (isClosed()) throw new IllegalStateException("This NEP is dead");
         if (!mInited) throw new IllegalStateException();
         if (!mCuda) throw new IllegalStateException();
+        if (mCudaGpumdInited) throw new IllegalStateException();
         initLmpDataCuda_(aPair);
         // 常规缓存向量长度规范
         final int nlocal = aPair.atomNlocal();
@@ -329,6 +331,7 @@ public class NEP extends AbstractPairPotential {
         if (isClosed()) throw new IllegalStateException("This NEP is dead");
         if (!mInited) throw new IllegalStateException();
         if (!mCuda) throw new IllegalStateException();
+        if (mCudaLmpInited) throw new IllegalStateException();
         // 由于存在实现变动，这里目前只考虑单 gpu 的简单情况确保兼容无责
         
         initGpumdDataCuda_();

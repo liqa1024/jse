@@ -98,8 +98,8 @@ public class GpumdNEP extends GpumdPotential {
     @Override public void close() throws Exception {
         if (DEBUG) {
             System.out.println("=========NEP GPU TIME=========");
-            System.out.printf("compute time: %.4g s\n", mNEP.cudaComputeTime());
-            System.out.printf("nl      time: %.4g s\n", mNEP.cudaNlTime());
+            System.out.printf("compute time: %s\n", IO.Text.time(mNEP.cudaComputeTime()));
+            System.out.printf("nl      time: %s\n", IO.Text.time(mNEP.cudaNlTime()));
             System.out.println("===============================");
         }
         mNEP.close();

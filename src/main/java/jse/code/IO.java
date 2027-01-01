@@ -17,6 +17,7 @@ import jse.code.collection.NewCollections;
 import jse.code.functional.IUnaryFullOperator;
 import jse.code.io.CharScanner;
 import jse.code.io.UnicodeReader;
+import jse.math.MathEX;
 import jse.math.function.IFunc1;
 import jse.math.matrix.IMatrix;
 import jse.math.matrix.RowMatrix;
@@ -189,14 +190,34 @@ public class IO {
         }
         
         /**
-         * 将一个概率值（一般为 0~1）转换为百分数字符串（带有百分号
-         * {@code %}），主要用于各种输出显示
+         * 将一个概率值（一般为 0~1）转换为百分数字符串（带有百分号 {@code %}），主要用于各种输出显示
          * @param aProb 概率值
          * @return 百分比数字符串
          */
         public static String percent(double aProb) {
             return String.format("%.2f", aProb*100) + "%";
         }
+        /**
+         * 将一个时间值（单位秒）转为格式话的时间（目前自动上提到小时），主要用于各种输出显示
+         * @param aTimeSecond 时间值（单位秒）
+         * @return 格式化的时间字符串
+         */
+        public static String time(double aTimeSecond) {
+            double seconds = aTimeSecond % 60.0;
+            if (aTimeSecond < 10.0) {
+                return String.format("%.4g sec", seconds);
+            }
+            if (aTimeSecond < 60.0) {
+                return String.format("%02.2f sec", seconds);
+            }
+            int minutes = MathEX.Code.floor2int(aTimeSecond % 3600.0) / 60;
+            if (aTimeSecond < 3600.0) {
+                return String.format("%02d min %02.2f sec", minutes, seconds);
+            }
+            int hours = MathEX.Code.floor2int(aTimeSecond / 3600.0);
+            return String.format("%02d hour %02d min %02.2f sec", hours, minutes, seconds);
+        }
+        
         /**
          * 将输入的字符串增加下滑线，如果没有 {@link Conf#UNICODE_SUPPORT}
          * 则不会进行任何操作

@@ -11,22 +11,22 @@ template <int WTYPE, int MTYPE, int NMAX, int LMAXMAX, int SIZE_NP, int TWO_PASS
 static NNAP_DEVICE void calAnlmGpu(int nb, int bi, int np,
     int aNlSize, int *aNlIdx,
     flt_t *bY, flt_t *rAnlm1, flt_t *rAnlm2,
-    flt_t *posx, flt_t *posy, flt_t *posz, int *type,
+    double *posx, double *posy, double *posz, int *type,
     flt_t aRCut, flt_t *aParams) noexcept {
     // const init
     constexpr int tLMAll = (LMAXMAX+1)*(LMAXMAX+1);
     // init cache
     flt_t bRn[NMAX+1];
     // loop for neighbor
-    const flt_t xi = posx[bi];
-    const flt_t yi = posy[bi];
-    const flt_t zi = posz[bi];
+    const double xi = posx[bi];
+    const double yi = posy[bi];
+    const double zi = posz[bi];
     const int typei = type[bi];
     for (int jj = 0; jj < aNlSize; ++jj) {
         const int j = aNlIdx[(size_t)jj*nb + bi];
-        const flt_t dx = posx[j] - xi;
-        const flt_t dy = posy[j] - yi;
-        const flt_t dz = posz[j] - zi;
+        const flt_t dx = (flt_t)(posx[j] - xi);
+        const flt_t dy = (flt_t)(posy[j] - yi);
+        const flt_t dz = (flt_t)(posz[j] - zi);
         const flt_t dis = nnap_sqrt(dx*dx + dy*dy + dz*dz);
         // check rcut for merge
         if (dis >= aRCut) continue;
@@ -66,7 +66,7 @@ static NNAP_DEVICE void calAnlmGpu(int nb, int bi, int np,
 template <int WTYPE, int MTYPE, int NMAX, int LMAX, int L3MAX, int L4MAX, int SIZE_NP>
 static NNAP_DEVICE void sphForwardGpu(int nb, int bi,
     int aNlSize, int *aNlIdx, flt_t *rFp,
-    flt_t *posx, flt_t *posy, flt_t *posz, int *type,
+    double *posx, double *posy, double *posz, int *type,
     flt_t aRCut, flt_t *aParams) noexcept {
     
     // const init
@@ -119,7 +119,7 @@ template <int WTYPE, int MTYPE, int NMAX, int LMAXMAX, int SIZE_NP, int TWO_PASS
 static NNAP_DEVICE void backwardAnlmGpu(int nb, int bi, int np,
     int aNlSize, int *aNlIdx,
     flt_t *bY, flt_t *bYPtheta, flt_t *aAGradAnlm1, flt_t *aAGradAnlm2,
-    flt_t *posx, flt_t *posy, flt_t *posz, int *type,
+    double *posx, double *posy, double *posz, int *type,
     flt_t *rGradNlDx, flt_t *rGradNlDy, flt_t *rGradNlDz,
     flt_t aRCut, flt_t *aParams) {
     
@@ -128,15 +128,15 @@ static NNAP_DEVICE void backwardAnlmGpu(int nb, int bi, int np,
     // init cache
     flt_t bRn[NMAX+1];
     // loop for neighbor
-    const flt_t xi = posx[bi];
-    const flt_t yi = posy[bi];
-    const flt_t zi = posz[bi];
+    const double xi = posx[bi];
+    const double yi = posy[bi];
+    const double zi = posz[bi];
     const int typei = type[bi];
     for (int jj = 0; jj < aNlSize; ++jj) {
         const int j = aNlIdx[(size_t)jj*nb + bi];
-        const flt_t dx = posx[j] - xi;
-        const flt_t dy = posy[j] - yi;
-        const flt_t dz = posz[j] - zi;
+        const flt_t dx = (flt_t)(posx[j] - xi);
+        const flt_t dy = (flt_t)(posy[j] - yi);
+        const flt_t dz = (flt_t)(posz[j] - zi);
         const flt_t dis = nnap_sqrt(dx*dx + dy*dy + dz*dz);
         // check rcut for merge
         if (dis >= aRCut) continue;
@@ -234,7 +234,7 @@ static NNAP_DEVICE void backwardAnlmGpu(int nb, int bi, int np,
 template <int WTYPE, int MTYPE, int NMAX, int LMAX, int L3MAX, int L4MAX, int SIZE_NP>
 static NNAP_DEVICE void sphBackwardGpu(int nb, int bi,
     int aNlSize, int *aNlIdx, flt_t *aAGradFp,
-    flt_t *posx, flt_t *posy, flt_t *posz, int *type,
+    double *posx, double *posy, double *posz, int *type,
     flt_t *rGradNlDx, flt_t *rGradNlDy, flt_t *rGradNlDz,
     flt_t aRCut, flt_t *aParams) noexcept {
     

@@ -98,6 +98,9 @@ public class CudaNeighborListGetter implements AutoCloseable {
         public static @Nullable String CMAKE_CUDA_ARCHITECTURES = OS.env("JSE_CMAKE_CUDA_ARCHITECTURES_CUDANL");
     }
     
+    /** 近邻构建预留的一个内置冗余 skin，让内部可以保持快速的单精度构建并尽可能保证近邻列表本身不缺失（会导致近邻列表略大于请求截断半径）*/
+    public final static double RESERVED_SKIN = 0.1;
+    
     /** 当前 {@link CudaNeighborListGetter} JNI 库所在的文件夹路径，结尾一定存在 {@code '/'} */
     public final static String LIB_DIR;
     /** 当前 {@link CudaNeighborListGetter} JNI 库的路径 */
@@ -146,14 +149,14 @@ public class CudaNeighborListGetter implements AutoCloseable {
     private final IntCudaPointer mInGhost, mNGhostPar;
     private final IntCPointer mNGhostParCpu;
     
-    private FloatCudaPointer mPosX = null, mPosY = null, mPosZ = null;
-    private FloatCPointer mPosCpu = null;
+    private DoubleCudaPointer mPosX = null, mPosY = null, mPosZ = null;
+    private DoubleCPointer mPosCpu = null;
     private IntCudaPointer mType = null, mIndex = null;
     private IntCPointer mTypeCpu = null, mIListSortCpu = null;
     
     public CudaNeighborListGetter(double aRCut, boolean aSortByType) throws CudaException {
-        mRCut = aRCut;
-        mRCutSq = aRCut*aRCut;
+        mRCut = aRCut + RESERVED_SKIN;
+        mRCutSq = mRCut*mRCut;
         mSortByType = aSortByType;
         mPtrMng = new PointerManager();
         
@@ -263,7 +266,7 @@ public class CudaNeighborListGetter implements AutoCloseable {
         }
         mPtrMng.ensureCapacity(mNGhostPar, Conf.BATCHSIZE + 1);
         mPtrMng.ensureCapacity(mNGhostParCpu, Conf.BATCHSIZE + 1);
-        int tCode = buildGhostD0(
+        int tCode = buildGhost0(
             Conf.BLOCKSIZE, Conf.BATCHSIZE, nlocal, mPrism, mA.mX, mA.mY, mA.mZ,
             mB.mX, mB.mY, mB.mZ, mC.mX, mC.mY, mC.mZ,
             mAB.mX, mAB.mY, mAB.mZ, mBC.mX, mBC.mY, mBC.mZ,
@@ -313,8 +316,8 @@ public class CudaNeighborListGetter implements AutoCloseable {
     }
     void buildCells(int nlocal, int nghost) throws CudaException {
         int tCode = buildCells0(
-            Conf.BLOCKSIZE, nlocal, nghost, mPrism, (float)mA.mX, (float)mA.mY, (float)mA.mZ,
-            (float)mB.mX, (float)mB.mY, (float)mB.mZ, (float)mC.mX, (float)mC.mY, (float)mC.mZ,
+            Conf.BLOCKSIZE, nlocal, nghost, mPrism, mA.mX, mA.mY, mA.mZ,
+            mB.mX, mB.mY, mB.mZ, mC.mX, mC.mY, mC.mZ,
             mPosX.ptr_(), mPosY.ptr_(), mPosZ.ptr_(),
             mSliceX, mSliceY, mSliceZ,
             mCells.ptr_(), mCellSize.ptr_(), mCellSizeCpu.ptr_(),
@@ -354,11 +357,11 @@ public class CudaNeighborListGetter implements AutoCloseable {
     }
     void buildNl(int nlocal, int nghost) throws CudaException {
         int tCode = buildNl0(
-            Conf.BLOCKSIZE, nlocal, nghost, mPrism, (float)mA.mX, (float)mA.mY, (float)mA.mZ,
-            (float)mB.mX, (float)mB.mY, (float)mB.mZ, (float)mC.mX, (float)mC.mY, (float)mC.mZ,
+            Conf.BLOCKSIZE, nlocal, nghost, mPrism, mA.mX, mA.mY, mA.mZ,
+            mB.mX, mB.mY, mB.mZ, mC.mX, mC.mY, mC.mZ,
             mPosX.ptr_(), mPosY.ptr_(), mPosZ.ptr_(),
             mSliceX, mSliceY, mSliceZ,
-            mCells.ptr_(), mCellSize.ptr_(), (float)mRCutSq,
+            mCells.ptr_(), mCellSize.ptr_(), mRCutSq,
             mNlIdx.ptr_(), mNlSize.ptr_(), mNlSizeCpu.ptr_(), mNlCapacity, mNlMax.ptr_()
         );
         CudaCore.cudaExceptionCheck(tCode);
@@ -374,13 +377,13 @@ public class CudaNeighborListGetter implements AutoCloseable {
     }
     
     
-    public FloatCudaPointer posX() {
+    public DoubleCudaPointer posX() {
         return mPosX;
     }
-    public FloatCudaPointer posY() {
+    public DoubleCudaPointer posY() {
         return mPosY;
     }
-    public FloatCudaPointer posZ() {
+    public DoubleCudaPointer posZ() {
         return mPosZ;
     }
     public IntCudaPointer type() {
@@ -430,8 +433,8 @@ public class CudaNeighborListGetter implements AutoCloseable {
     }
     
     public void buildLmp(LmpPlugin.Pair aPair) throws CudaException {
-        if (mPosX == null) mPosX = mPtrMng.newFloatCudaPointer();
-        if (mPosCpu == null) mPosCpu = mPtrMng.newFloatCPointer();
+        if (mPosX == null) mPosX = mPtrMng.newDoubleCudaPointer();
+        if (mPosCpu == null) mPosCpu = mPtrMng.newDoubleCPointer();
         if (mType == null) mType = mPtrMng.newIntCudaPointer();
         if (mTypeCpu == null) mTypeCpu = mPtrMng.newIntCPointer();
         if (mIListSortCpu == null) mIListSortCpu = mPtrMng.newIntCPointer();
@@ -452,7 +455,7 @@ public class CudaNeighborListGetter implements AutoCloseable {
         mPtrMng.ensureCapacity(mIListSortCpu, (nlocal+nghost));
         initPosTypeLmp0(
             nlocal, nghost,
-            (float)xlo, (float)ylo, (float)zlo,
+            xlo, ylo, zlo,
             aPair.atomX().ptr_(), mPosX.ptr_(), mPosCpu.ptr_(),
             aPair.atomType().ptr_(), mType.ptr_(), mTypeCpu.ptr_(),
             mSortByType, aPair.atomNtypes(), mIListSortCpu.ptr_()
@@ -489,10 +492,11 @@ public class CudaNeighborListGetter implements AutoCloseable {
     public void buildGpumd(int number_of_particles, boolean pbcX, boolean pbcY, boolean pbcZ,  IBox box,
                            DoubleCudaPointer g_posx, DoubleCudaPointer g_posy, DoubleCudaPointer g_posz, IntCudaPointer g_type) throws CudaException {
         if (mSortByType) throw new UnsupportedOperationException("build GPUMD NL for sort-by-type");
+        // 这里要求输入的 posXYZ 已经经过 PBC wrap，经过测试至少目前版本的 GPUMD 是满足的
         
-        if (mPosX == null) mPosX = mPtrMng.newFloatCudaPointer();
-        if (mPosY == null) mPosY = mPtrMng.newFloatCudaPointer();
-        if (mPosZ == null) mPosZ = mPtrMng.newFloatCudaPointer();
+        if (mPosX == null) mPosX = mPtrMng.newDoubleCudaPointer();
+        if (mPosY == null) mPosY = mPtrMng.newDoubleCudaPointer();
+        if (mPosZ == null) mPosZ = mPtrMng.newDoubleCudaPointer();
         if (mType == null) mType = mPtrMng.newIntCudaPointer();
         if (mIndex == null) mIndex = mPtrMng.newIntCudaPointer();
         
@@ -526,7 +530,7 @@ public class CudaNeighborListGetter implements AutoCloseable {
     }
     
     private static native int initPosTypeLmp0(
-        int nlocal, int nghost, float xlo, float ylo, float zlo,
+        int nlocal, int nghost, double xlo, double ylo, double zlo,
         long posLmp, long pos, long posCpu,
         long typeLmp, long type, long typeCpu,
         boolean sortByType, int ntypes, long ilistSortCpu);
@@ -535,7 +539,7 @@ public class CudaNeighborListGetter implements AutoCloseable {
         int sliceX, int sliceY, int sliceZ, long cellsTot, long cells, long cellsCpu,
         int localCellCapacity, int ghostCellCapacity);
     
-    private static native int buildGhostD0(
+    private static native int buildGhost0(
         int aBlockSize, int aBatchSize, int nlocal, boolean aPrism, double ax, double ay, double az,
         double bx, double by, double bz, double cx, double cy, double cz,
         double abx, double aby, double abz, double bcx, double bcy, double bcz,
@@ -546,8 +550,8 @@ public class CudaNeighborListGetter implements AutoCloseable {
         long inGhost, long nghostPar, long nghostParCpu, int nghostCapacity, long nghost);
     
     private static native int buildCells0(
-        int aBlockSize, int nlocal, int nghost, boolean aPrism, float ax, float ay, float az,
-        float bx, float by, float bz, float cx, float cy, float cz,
+        int aBlockSize, int nlocal, int nghost, boolean aPrism, double ax, double ay, double az,
+        double bx, double by, double bz, double cx, double cy, double cz,
         long posX, long posY, long posZ,
         int sliceX, int sliceY, int sliceZ,
         long cells, long cellSize, long cellSizeCpu,
@@ -555,10 +559,10 @@ public class CudaNeighborListGetter implements AutoCloseable {
         long localCellMax, long ghostCellMax);
     
     private static native int buildNl0(
-        int aBlockSize, int nlocal, int nghost, boolean aPrism, float ax, float ay, float az,
-        float bx, float by, float bz, float cx, float cy, float cz,
+        int aBlockSize, int nlocal, int nghost, boolean aPrism, double ax, double ay, double az,
+        double bx, double by, double bz, double cx, double cy, double cz,
         long posX, long posY, long posZ,
         int sliceX, int sliceY, int sliceZ,
-        long cells, long cellSize, float rcutsq,
+        long cells, long cellSize, double rcutsq,
         long nl, long nlSize, long nlSizeCpu, int nlCapacity, long nlMax);
 }

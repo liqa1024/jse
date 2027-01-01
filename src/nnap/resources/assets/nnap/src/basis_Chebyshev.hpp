@@ -10,7 +10,7 @@ namespace JSE_NNAP {
 template <int WTYPE, int MTYPE, int NMAX, int SIZE_NP>
 static NNAP_DEVICE void chebyForwardGpu(int nb, int bi,
     int aNlSize, int *aNlIdx, flt_t *rFp,
-    flt_t *posx, flt_t *posy, flt_t *posz, int *type,
+    double *posx, double *posy, double *posz, int *type,
     flt_t aRCut, flt_t *aParams) noexcept {
     // init cache
     flt_t bRn[NMAX+1];
@@ -18,15 +18,15 @@ static NNAP_DEVICE void chebyForwardGpu(int nb, int bi,
     // clear fp first
     fill<SIZE_NP>(rFp, ZERO);
     // loop for neighbor
-    const flt_t xi = posx[bi];
-    const flt_t yi = posy[bi];
-    const flt_t zi = posz[bi];
+    const double xi = posx[bi];
+    const double yi = posy[bi];
+    const double zi = posz[bi];
     const int typei = type[bi];
     for (int jj = 0; jj < aNlSize; ++jj) {
         const int j = aNlIdx[(size_t)jj*nb + bi];
-        const flt_t dx = posx[j] - xi;
-        const flt_t dy = posy[j] - yi;
-        const flt_t dz = posz[j] - zi;
+        const flt_t dx = (flt_t)(posx[j] - xi);
+        const flt_t dy = (flt_t)(posy[j] - yi);
+        const flt_t dz = (flt_t)(posz[j] - zi);
         const flt_t dis = nnap_sqrt(dx*dx + dy*dy + dz*dz);
         // check rcut for merge
         if (dis >= aRCut) continue;
@@ -49,7 +49,7 @@ static NNAP_DEVICE void chebyForwardGpu(int nb, int bi,
 template <int WTYPE, int MTYPE, int NMAX, int SIZE_NP>
 static NNAP_DEVICE void chebyBackwardGpu(int nb, int bi,
     int aNlSize, int *aNlIdx, flt_t *aAGradFp,
-    flt_t *posx, flt_t *posy, flt_t *posz, int *type,
+    double *posx, double *posy, double *posz, int *type,
     flt_t *rGradNlDx, flt_t *rGradNlDy, flt_t *rGradNlDz,
     flt_t aRCut, flt_t *aParams) noexcept {
     
@@ -57,15 +57,15 @@ static NNAP_DEVICE void chebyBackwardGpu(int nb, int bi,
     flt_t bRn[NMAX+1], bAGradRn[NMAX+1];
     flt_t bRnp[SIZE_NP];
     // loop for neighbor
-    const flt_t xi = posx[bi];
-    const flt_t yi = posy[bi];
-    const flt_t zi = posz[bi];
+    const double xi = posx[bi];
+    const double yi = posy[bi];
+    const double zi = posz[bi];
     const int typei = type[bi];
     for (int jj = 0; jj < aNlSize; ++jj) {
         const int j = aNlIdx[(size_t)jj*nb + bi];
-        const flt_t dx = posx[j] - xi;
-        const flt_t dy = posy[j] - yi;
-        const flt_t dz = posz[j] - zi;
+        const flt_t dx = (flt_t)(posx[j] - xi);
+        const flt_t dy = (flt_t)(posy[j] - yi);
+        const flt_t dz = (flt_t)(posz[j] - zi);
         const flt_t dis = nnap_sqrt(dx*dx + dy*dy + dz*dz);
         // check rcut for merge
         if (dis >= aRCut) continue;

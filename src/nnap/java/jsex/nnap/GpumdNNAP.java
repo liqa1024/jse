@@ -101,8 +101,8 @@ public class GpumdNNAP extends GpumdPotential {
     @Override public void close() throws Exception {
         if (DEBUG) {
             System.out.println("=========NNAP GPU TIME=========");
-            System.out.printf("compute time: %.4g s\n", mNNAP.cudaComputeTime());
-            System.out.printf("nl      time: %.4g s\n", mNNAP.cudaNlTime());
+            System.out.printf("compute time: %s\n", IO.Text.time(mNNAP.cudaComputeTime()));
+            System.out.printf("nl      time: %s\n", IO.Text.time(mNNAP.cudaNlTime()));
             System.out.println("===============================");
         }
         mNNAP.close();

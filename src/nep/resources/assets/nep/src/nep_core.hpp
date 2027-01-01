@@ -1403,7 +1403,7 @@ static NEP_DEVICE void find_descriptor_gpu(const int nb, const int bi,
         const flt_t *q_scaler,
         const flt_t **ann_w0, const flt_t **ann_b0, const flt_t **ann_w1, const flt_t *ann_b1, const flt_t *ann_c,
         const int nlsize_r, const int nlsize_a, const int *mg_nlidx,
-        const flt_t *posx, const flt_t *posy, const flt_t *posz, const int *type,
+        const double *posx, const double *posy, const double *posz, const int *type,
         const flt_t *gn_radial, const flt_t *gn_angular,
         flt_t *g_Fp, flt_t *g_sum_fxyz,
         flt_t *potential) {
@@ -1412,15 +1412,15 @@ static NEP_DEVICE void find_descriptor_gpu(const int nb, const int bi,
     const flt_t rcinv_radial = (flt_t)1.0 / rc_radial;
     const flt_t rcinv_angular = (flt_t)1.0 / rc_angular;
     
-    const flt_t x1 = posx[bi];
-    const flt_t y1 = posy[bi];
-    const flt_t z1 = posz[bi];
+    const double x1 = posx[bi];
+    const double y1 = posy[bi];
+    const double z1 = posz[bi];
     const int t1 = type[bi];
     flt_t q[MAX_DIM] = {0.0};
     
     for (int jj = 0; jj < nlsize_r; ++jj) {
         const int j = mg_nlidx[(size_t)jj*nb + bi];
-        flt_t r12[3] = {posx[j] - x1, posy[j] - y1, posz[j] - z1};
+        flt_t r12[3] = {(flt_t)(posx[j] - x1), (flt_t)(posy[j] - y1), (flt_t)(posz[j] - z1)};
         flt_t d12sq = r12[0]*r12[0] + r12[1]*r12[1] + r12[2]*r12[2];
         if (d12sq >= rc_radial*rc_radial) {
             continue;
@@ -1465,7 +1465,7 @@ static NEP_DEVICE void find_descriptor_gpu(const int nb, const int bi,
         flt_t s[NUM_OF_ABC] = {0.0};
         for (int jj = 0; jj < nlsize_a; ++jj) {
             const int j = mg_nlidx[(size_t)jj*nb + bi];
-            flt_t r12[3] = {posx[j] - x1, posy[j] - y1, posz[j] - z1};
+            flt_t r12[3] = {(flt_t)(posx[j] - x1), (flt_t)(posy[j] - y1), (flt_t)(posz[j] - z1)};
             flt_t d12sq = r12[0]*r12[0] + r12[1]*r12[1] + r12[2]*r12[2];
             if (d12sq >= rc_angular*rc_angular) {
                 continue;
@@ -1541,7 +1541,7 @@ static NEP_DEVICE void find_force_radial_gpu(const int nb, const int bi,
         flt_t rc_radial,
         const flt_t *ann_c,
         const int nlsize, const int *nlidx,
-        const flt_t *posx, const flt_t *posy, const flt_t *posz, const int *type,
+        const double *posx, const double *posy, const double *posz, const int *type,
         flt_t *g_Fp,
         const flt_t *gnp_radial,
         flt_t *g_nl_fx, flt_t *g_nl_fy, flt_t *g_nl_fz) {
@@ -1549,14 +1549,14 @@ static NEP_DEVICE void find_force_radial_gpu(const int nb, const int bi,
     constexpr int num_types_sq = NTYPES * NTYPES;
     const flt_t rcinv_radial = (flt_t)1.0 / rc_radial;
     
-    const flt_t x1 = posx[bi];
-    const flt_t y1 = posy[bi];
-    const flt_t z1 = posz[bi];
+    const double x1 = posx[bi];
+    const double y1 = posy[bi];
+    const double z1 = posz[bi];
     const int t1 = type[bi];
     
     for (int jj = 0; jj < nlsize; ++jj) {
         const int j = nlidx[(size_t)jj*nb + bi];
-        flt_t r12[3] = {posx[j] - x1, posy[j] - y1, posz[j] - z1};
+        flt_t r12[3] = {(flt_t)(posx[j] - x1), (flt_t)(posy[j] - y1), (flt_t)(posz[j] - z1)};
         flt_t d12sq = r12[0]*r12[0] + r12[1]*r12[1] + r12[2]*r12[2];
         if (d12sq >= rc_radial * rc_radial) {
             continue;
@@ -1620,7 +1620,7 @@ static NEP_DEVICE void find_force_angular_gpu(const int nb, const int bi,
         flt_t rc_angular,
         const flt_t *ann_c,
         const int nlsize, const int *nlidx,
-        const flt_t *posx, const flt_t *posy, const flt_t *posz, const int *type,
+        const double *posx, const double *posy, const double *posz, const int *type,
         flt_t *g_Fp, flt_t *g_sum_fxyz,
         const flt_t *gn_angular, const flt_t *gnp_angular,
         flt_t *g_nl_fx, flt_t *g_nl_fy, flt_t *g_nl_fz) {
@@ -1628,9 +1628,9 @@ static NEP_DEVICE void find_force_angular_gpu(const int nb, const int bi,
     constexpr int num_types_sq = NTYPES * NTYPES;
     const flt_t rcinv_angular = (flt_t)1.0 / rc_angular;
     
-    const flt_t x1 = posx[bi];
-    const flt_t y1 = posy[bi];
-    const flt_t z1 = posz[bi];
+    const double x1 = posx[bi];
+    const double y1 = posy[bi];
+    const double z1 = posz[bi];
     const int t1 = type[bi];
     
     flt_t Fp[MAX_DIM_ANGULAR] = {0.0};
@@ -1644,7 +1644,7 @@ static NEP_DEVICE void find_force_angular_gpu(const int nb, const int bi,
 
     for (int jj = 0; jj < nlsize; ++jj) {
         const int j = nlidx[(size_t)jj*nb + bi];
-        flt_t r12[3] = {posx[j] - x1, posy[j] - y1, posz[j] - z1};
+        flt_t r12[3] = {(flt_t)(posx[j] - x1), (flt_t)(posy[j] - y1), (flt_t)(posz[j] - z1)};
         flt_t d12sq = r12[0]*r12[0] + r12[1]*r12[1] + r12[2]*r12[2];
         if (d12sq >= rc_angular * rc_angular) {
             continue;
@@ -1703,20 +1703,20 @@ static NEP_DEVICE void find_force_ZBL_gpu(const int nb, const int bi,
         const flt_t *zbl_para,
         flt_t zbl_rc_inner, flt_t zbl_rc_outer,
         const int nlsize, const int *nlidx,
-        const flt_t *posx, const flt_t *posy, const flt_t *posz, const int *type,
+        const double *posx, const double *posy, const double *posz, const int *type,
         flt_t *g_nl_fx, flt_t *g_nl_fy, flt_t *g_nl_fz,
         flt_t *potential) {
     
-    const flt_t x1 = posx[bi];
-    const flt_t y1 = posy[bi];
-    const flt_t z1 = posz[bi];
+    const double x1 = posx[bi];
+    const double y1 = posy[bi];
+    const double z1 = posz[bi];
     const int type1 = type[bi];
     
     int zi = atomic_numbers[type1] + 1;
     flt_t pow_zi = nep_pow((flt_t)zi, (flt_t)0.23);
     for (int jj = 0; jj < nlsize; ++jj) {
         const int j = nlidx[(size_t)jj*nb + bi];
-        flt_t r12[3] = {posx[j] - x1, posy[j] - y1, posz[j] - z1};
+        flt_t r12[3] = {(flt_t)(posx[j] - x1), (flt_t)(posy[j] - y1), (flt_t)(posz[j] - z1)};
         flt_t d12sq = r12[0]*r12[0] + r12[1]*r12[1] + r12[2]*r12[2];
         flt_t max_rc_outer = 2.5;
         if (d12sq >= max_rc_outer * max_rc_outer) {

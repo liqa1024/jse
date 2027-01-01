@@ -65,8 +65,8 @@ import static jse.code.Conf.*;
  * @see UT.Timer UT.Timer: 计时方法工具类
  * @see UT.Plot UT.Plot: 绘图方法工具类
  * @see UT.Math UT.Math: 数学方法工具类
- * @see CS CS: 全局常量工具类
- * @see OS OS: 系统操作工具类
+ * @see jse.code.CS CS: 全局常量工具类
+ * @see jse.code.OS OS: 系统操作工具类
  * @see jse.code.IO IO: 文件操作工具类
  * @author liqa
  */
@@ -602,25 +602,9 @@ public class UT {
         public static void tic() {TIMER.reset();}
         public static void toc() {toc("Total");}
         public static void toc(String aMsg) {
-            double elapsedTime = TIMER.get();
+            String tTimeStr = jse.code.IO.Text.time(TIMER.get());
             TIMER.reset();
-            
-            double seconds = elapsedTime % 60.0;
-            if (elapsedTime < 3.0) {
-                System.out.printf("%s time: %.4g sec\n", aMsg, seconds);
-                return;
-            }
-            if (elapsedTime < 60.0) {
-                System.out.printf("%s time: %02.2f sec\n", aMsg, seconds);
-                return;
-            }
-            int minutes = MathEX.Code.floor2int(elapsedTime % 3600.0) / 60;
-            if (elapsedTime < 3600.0) {
-                System.out.printf("%s time: %02d min %02.2f sec\n", aMsg, minutes, seconds);
-                return;
-            }
-            int hours = MathEX.Code.floor2int(elapsedTime / 3600.0);
-            System.out.printf("%s time: %02d hour %02d min %02.2f sec\n", aMsg, hours, minutes, seconds);
+            System.out.printf("%s time: %s\n", aMsg, tTimeStr);
         }
         public static double toc(boolean aFlag) {
             double elapsedTime = TIMER.get();

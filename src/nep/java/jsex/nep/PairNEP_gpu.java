@@ -1,5 +1,6 @@
 package jsex.nep;
 
+import jse.code.IO;
 import jse.code.OS;
 import jse.gpu.CudaCore;
 import jse.gpu.CudaJIT;
@@ -79,9 +80,9 @@ public class PairNEP_gpu extends PairNEP {
     @Override public void close() throws Exception {
         if (DEBUG && commMe()==0) {
             System.out.println("=========NEP GPU TIME=========");
-            System.out.printf("copy    time: %.4g s\n", mNEP.cudaCopyTime());
-            System.out.printf("compute time: %.4g s\n", mNEP.cudaComputeTime());
-            System.out.printf("nl      time: %.4g s\n", mNEP.cudaNlTime());
+            System.out.printf("copy    time: %s\n", IO.Text.time(mNEP.cudaCopyTime()));
+            System.out.printf("compute time: %s\n", IO.Text.time(mNEP.cudaComputeTime()));
+            System.out.printf("nl      time: %s\n", IO.Text.time(mNEP.cudaNlTime()));
             System.out.println("==============================");
         }
         super.close();

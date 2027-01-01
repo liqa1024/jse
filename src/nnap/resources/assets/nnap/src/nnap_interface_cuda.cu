@@ -24,14 +24,14 @@ static __global__ void initNeighborKernel(int nlocal,
         int *nmerges, int **mergeSorted,
         flt_t **cutsq, int *nlsize, int *nlidx,
         int *rMgNlSize, int *rMgNlIdx,
-        flt_t *posx, flt_t *posy, flt_t *posz, int *type) {
+        double *posx, double *posy, double *posz, int *type) {
     
     const int i = (int)(blockIdx.x * blockDim.x + threadIdx.x);
     if (i >= nlocal) return;
     
-    const flt_t xi = posx[i];
-    const flt_t yi = posy[i];
-    const flt_t zi = posz[i];
+    const double xi = posx[i];
+    const double yi = posy[i];
+    const double zi = posz[i];
     const int ctype = type[i];
     
     const int jnum = nlsize[i];
@@ -46,9 +46,9 @@ static __global__ void initNeighborKernel(int nlocal,
         for (int jj = 0; jj < jnum; ++jj) {
             const int j = nlidx[(size_t)jj*nlocal + i];
             // Note that dxyz in jse and lammps are defined oppositely
-            const flt_t dx = posx[j] - xi;
-            const flt_t dy = posy[j] - yi;
-            const flt_t dz = posz[j] - zi;
+            const flt_t dx = (flt_t)(posx[j] - xi);
+            const flt_t dy = (flt_t)(posy[j] - yi);
+            const flt_t dz = (flt_t)(posz[j] - zi);
             const flt_t rsq = dx*dx + dy*dy + dz*dz;
             if (rsq>=cutsqL && rsq<cutsqR) {
                 rMgNlIdx[(size_t)tNlSize*nlocal + i] = j;
@@ -65,7 +65,7 @@ static __global__ void initNeighborKernel(int nlocal,
 template <int EEITHER, int VTOTAL, int VATOM>
 static __global__ void computeLammpsKernel(int nlocal, int nghost,
         int *aMgNlSize, int *aMgNlIdx,
-        flt_t *posx, flt_t *posy, flt_t *posz, int *type,
+        double *posx, double *posy, double *posz, int *type,
         flt_t *eatom0, flt_t *f, flt_t *vatom0, flt_t *vatom1,
         flt_t *rGradNlDx, flt_t *rGradNlDy, flt_t *rGradNlDz,
         flt_t **aFpHyperParam, flt_t **aFpParam, flt_t **aNormParam, flt_t **aNnParam) {
@@ -119,9 +119,9 @@ static __global__ void computeLammpsKernel(int nlocal, int nghost,
     flt_t f0xi = ZERO, f0yi = ZERO, f0zi = ZERO;
     flt_t v0xxi = ZERO, v0yyi = ZERO, v0zzi = ZERO;
     flt_t v0xyi = ZERO, v0xzi = ZERO, v0yzi = ZERO;
-    const flt_t xi = (VTOTAL||VATOM) ? posx[i] : ZERO;
-    const flt_t yi = (VTOTAL||VATOM) ? posy[i] : ZERO;
-    const flt_t zi = (VTOTAL||VATOM) ? posz[i] : ZERO;
+    const double xi = (VTOTAL||VATOM) ? posx[i] : 0.0;
+    const double yi = (VTOTAL||VATOM) ? posy[i] : 0.0;
+    const double zi = (VTOTAL||VATOM) ? posz[i] : 0.0;
     for (int jj = 0; jj < tNlSize; ++jj) {
         const int j = aMgNlIdx[(size_t)jj*nlocal + i];
         const flt_t fxj = rGradNlDx[(size_t)jj*nlocal + i];
@@ -132,9 +132,9 @@ static __global__ void computeLammpsKernel(int nlocal, int nghost,
         atomicAdd(f + (1*nlocalghost + j), -fyj);
         atomicAdd(f + (2*nlocalghost + j), -fzj);
         if (VTOTAL||VATOM) {
-            const flt_t dx = posx[j] - xi;
-            const flt_t dy = posy[j] - yi;
-            const flt_t dz = posz[j] - zi;
+            const flt_t dx = (flt_t)(posx[j] - xi);
+            const flt_t dy = (flt_t)(posy[j] - yi);
+            const flt_t dz = (flt_t)(posz[j] - zi);
             if (VTOTAL) {
                 v0xxi -= dx*fxj; v0yyi -= dy*fyj; v0zzi -= dz*fzj;
                 v0xyi -= dx*fyj; v0xzi -= dx*fzj; v0yzi -= dy*fzj;
@@ -168,7 +168,7 @@ template <int VTOTAL, int VATOM>
 static void computeLammpsKernel_(int aGridSize, int aBlockSize,
         int nlocal, int nghost,
         int *aMgNlSize, int *aMgNlIdx,
-        flt_t *posx, flt_t *posy, flt_t *posz, int *type,
+        double *posx, double *posy, double *posz, int *type,
         int eflagEither,
         flt_t *eatom0, flt_t *f, flt_t *vatom0, flt_t *vatom1,
         flt_t *rGradNlDx, flt_t *rGradNlDy, flt_t *rGradNlDz,
@@ -197,7 +197,7 @@ static void computeLammpsKernel_(int aGridSize, int aBlockSize,
 static void computeLammpsKernel_(int aGridSize, int aBlockSize,
         int nlocal, int nghost,
         int *aMgNlSize, int *aMgNlIdx,
-        flt_t *posx, flt_t *posy, flt_t *posz, int *type,
+        double *posx, double *posy, double *posz, int *type,
         int eflagEither, int vflag, int vflagAtom,
         flt_t *eatom0, flt_t *f, flt_t *vatom0, flt_t *vatom1,
         flt_t *rGradNlDx, flt_t *rGradNlDy, flt_t *rGradNlDz,
@@ -238,7 +238,7 @@ static void computeLammpsKernel_(int aGridSize, int aBlockSize,
 
 static __global__ void computeGpumdKernel(int nlocal,
         int *aMgNlSize, int *aMgNlIdx,
-        flt_t *posx, flt_t *posy, flt_t *posz, int *type, int *index,
+        double *posx, double *posy, double *posz, int *type, int *index,
         double *g_fx, double *g_fy, double *g_fz, double *g_virial, double *g_potential,
         flt_t *rGradNlDx, flt_t *rGradNlDy, flt_t *rGradNlDz,
         flt_t **aFpHyperParam, flt_t **aFpParam, flt_t **aNormParam, flt_t **aNnParam) {
@@ -288,9 +288,9 @@ static __global__ void computeGpumdKernel(int nlocal,
     g_potential[i] += eng;
     
     flt_t f0xi = ZERO, f0yi = ZERO, f0zi = ZERO;
-    const flt_t xi = posx[i];
-    const flt_t yi = posy[i];
-    const flt_t zi = posz[i];
+    const double xi = posx[i];
+    const double yi = posy[i];
+    const double zi = posz[i];
     for (int jj = 0; jj < tNlSize; ++jj) {
         const int j = aMgNlIdx[(size_t)jj*nlocal + i];
         const int ji = index[j];
@@ -301,9 +301,9 @@ static __global__ void computeGpumdKernel(int nlocal,
         atomicAdd(g_fx + ji, -fxj);
         atomicAdd(g_fy + ji, -fyj);
         atomicAdd(g_fz + ji, -fzj);
-        const flt_t dx = posx[j] - xi;
-        const flt_t dy = posy[j] - yi;
-        const flt_t dz = posz[j] - zi;
+        const flt_t dx = (flt_t)(posx[j] - xi);
+        const flt_t dy = (flt_t)(posy[j] - yi);
+        const flt_t dz = (flt_t)(posz[j] - zi);
         atomicAdd(g_virial + (0*nlocal + ji), -dx*fxj);
         atomicAdd(g_virial + (1*nlocal + ji), -dy*fyj);
         atomicAdd(g_virial + (2*nlocal + ji), -dz*fzj);
@@ -398,7 +398,7 @@ __jsefunc__ int jse_nnap_cuda2lammps(
 
 __jsefunc__ int jse_nnap_computeLammpsCuda(
     int nlocal, int nghost, int eflagEither, int vflag, int vflagAtom,
-    JSE_NNAP::flt_t *posx, JSE_NNAP::flt_t *posy, JSE_NNAP::flt_t *posz, int *type,
+    double *posx, double *posy, double *posz, int *type,
     int *nmerges, int **mergeSorted, JSE_NNAP::flt_t **cutsq, int *nlsize, int *nlidx, int *aLmpType2NNAPType,
     JSE_NNAP::flt_t **aFpHyperParam, JSE_NNAP::flt_t **aFpParam, JSE_NNAP::flt_t **aNnParam, JSE_NNAP::flt_t **aNormParam,
     JSE_NNAP::flt_t *f, JSE_NNAP::flt_t *eatom0, JSE_NNAP::flt_t *vatom0, JSE_NNAP::flt_t *vatom1,
@@ -451,7 +451,7 @@ __jsefunc__ int jse_nnap_computeLammpsCuda(
 
 __jsefunc__ int jse_nnap_computeGpumd(
     int nlocal, int nghost,
-    JSE_NNAP::flt_t *posx, JSE_NNAP::flt_t *posy, JSE_NNAP::flt_t *posz, int *type, int *index,
+    double *posx, double *posy, double *posz, int *type, int *index,
     int *nmerges, int **mergeSorted, JSE_NNAP::flt_t **cutsq, int *nlsize, int *nlidx,
     JSE_NNAP::flt_t **aFpHyperParam, JSE_NNAP::flt_t **aFpParam, JSE_NNAP::flt_t **aNnParam, JSE_NNAP::flt_t **aNormParam,
     double *g_fx, double *g_fy, double *g_fz, double *g_virial, double *g_potential,

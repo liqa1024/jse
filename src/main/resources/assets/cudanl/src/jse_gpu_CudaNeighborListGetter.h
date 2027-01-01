@@ -12,10 +12,10 @@ extern "C" {
 /*
  * Class:     jse_gpu_CudaNeighborListGetter
  * Method:    initPosTypeLmp0
- * Signature: (IIFFFJJJJJJZIJ)I
+ * Signature: (IIDDDJJJJJJZIJ)I
  */
 JNIEXPORT jint JNICALL Java_jse_gpu_CudaNeighborListGetter_initPosTypeLmp0
-  (JNIEnv *, jclass, jint, jint, jfloat, jfloat, jfloat, jlong, jlong, jlong, jlong, jlong, jlong, jboolean, jint, jlong);
+  (JNIEnv *, jclass, jint, jint, jdouble, jdouble, jdouble, jlong, jlong, jlong, jlong, jlong, jlong, jboolean, jint, jlong);
 
 /*
  * Class:     jse_gpu_CudaNeighborListGetter
@@ -27,27 +27,27 @@ JNIEXPORT jint JNICALL Java_jse_gpu_CudaNeighborListGetter_initCells0
 
 /*
  * Class:     jse_gpu_CudaNeighborListGetter
- * Method:    buildGhostD0
+ * Method:    buildGhost0
  * Signature: (IIIZDDDDDDDDDDDDDDDDDDDDDDDDIIIJJJJDJJJJJJJJIJ)I
  */
-JNIEXPORT jint JNICALL Java_jse_gpu_CudaNeighborListGetter_buildGhostD0
+JNIEXPORT jint JNICALL Java_jse_gpu_CudaNeighborListGetter_buildGhost0
   (JNIEnv *, jclass, jint, jint, jint, jboolean, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jint, jint, jint, jlong, jlong, jlong, jlong, jdouble, jlong, jlong, jlong, jlong, jlong, jlong, jlong, jlong, jint, jlong);
 
 /*
  * Class:     jse_gpu_CudaNeighborListGetter
  * Method:    buildCells0
- * Signature: (IIIZFFFFFFFFFJJJIIIJJJIIJJ)I
+ * Signature: (IIIZDDDDDDDDDJJJIIIJJJIIJJ)I
  */
 JNIEXPORT jint JNICALL Java_jse_gpu_CudaNeighborListGetter_buildCells0
-  (JNIEnv *, jclass, jint, jint, jint, jboolean, jfloat, jfloat, jfloat, jfloat, jfloat, jfloat, jfloat, jfloat, jfloat, jlong, jlong, jlong, jint, jint, jint, jlong, jlong, jlong, jint, jint, jlong, jlong);
+  (JNIEnv *, jclass, jint, jint, jint, jboolean, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jlong, jlong, jlong, jint, jint, jint, jlong, jlong, jlong, jint, jint, jlong, jlong);
 
 /*
  * Class:     jse_gpu_CudaNeighborListGetter
  * Method:    buildNl0
- * Signature: (IIIZFFFFFFFFFJJJIIIJJFJJJIJ)I
+ * Signature: (IIIZDDDDDDDDDJJJIIIJJDJJJIJ)I
  */
 JNIEXPORT jint JNICALL Java_jse_gpu_CudaNeighborListGetter_buildNl0
-  (JNIEnv *, jclass, jint, jint, jint, jboolean, jfloat, jfloat, jfloat, jfloat, jfloat, jfloat, jfloat, jfloat, jfloat, jlong, jlong, jlong, jint, jint, jint, jlong, jlong, jfloat, jlong, jlong, jlong, jint, jlong);
+  (JNIEnv *, jclass, jint, jint, jint, jboolean, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jlong, jlong, jlong, jint, jint, jint, jlong, jlong, jdouble, jlong, jlong, jlong, jint, jlong);
 
 #ifdef __cplusplus
 }
