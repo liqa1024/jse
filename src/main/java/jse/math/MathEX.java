@@ -45,16 +45,29 @@ public class MathEX {
     private final static Vector SH_Elm; // Ylm 相对于原始的 Plm 归一化前系数，计算所有值
     private final static Vector SH_FACTORIAL2_2L_PLUS_1; // (2l+1)!!
     private final static Vector SH_SQRT_2L; // sqrt(2l)
+    private final static Vector SH_SQRT_LPM_LMM1; // sqrt((l+m)(l-m+1))
+    private final static Vector SH_SQRT_LPM1_LMM; // sqrt((l+m+1)(l-m))
     public final static int SH_LARGEST_L = 200;
     
     static {
         SH_FACTORIAL2_2L_PLUS_1 = Vectors.zeros(SH_LARGEST_L+1);
-        for (int tL = 0; tL <= SH_LARGEST_L; ++tL) {
+        for (int l = 0; l <= SH_LARGEST_L; ++l) {
             double rFactorial2 = 1.0;
-            for (int i = tL+tL-1; i > 1; i-=2) rFactorial2 *= i;
-            SH_FACTORIAL2_2L_PLUS_1.set(tL, rFactorial2);
+            for (int i = l+l-1; i > 1; i-=2) rFactorial2 *= i;
+            SH_FACTORIAL2_2L_PLUS_1.set(l, rFactorial2);
         }
         SH_SQRT_2L = Vectors.from(SH_LARGEST_L+1, l -> Math.sqrt(l+l));
+        
+        SH_SQRT_LPM_LMM1 = Vectors.NaN((SH_LARGEST_L+1)*(SH_LARGEST_L+1));
+        SH_SQRT_LPM1_LMM = Vectors.NaN((SH_LARGEST_L+1)*(SH_LARGEST_L+1));
+        int tIndex = 0;
+        for (int l = 0; l <= SH_LARGEST_L; ++l) {
+            for (int m = -l; m <= l; ++m) {
+                SH_SQRT_LPM_LMM1.set(tIndex, Math.sqrt((l+m) * (l-m+1)));
+                SH_SQRT_LPM1_LMM.set(tIndex, Math.sqrt((l+m+1) * (l-m)));
+                ++tIndex;
+            }
+        }
         
         final int tSize = (SH_LARGEST_L+2)*(SH_LARGEST_L+1)/2;
         SH_Alm = Vectors.NaN(tSize);
@@ -62,31 +75,31 @@ public class MathEX {
         SH_Clm = Vectors.NaN(tSize);
         SH_Dlm = Vectors.NaN(tSize);
         int tStart = 3;
-        for (int tL = 2; tL <= SH_LARGEST_L; ++tL) {
-            double tLL = tL*tL, tLmmLmm = (tL-1)*(tL-1);
-            for (int tM = 0; tM < tL-1; ++tM) {
-                double tMM = tM * tM;
-                SH_Alm.set(tStart+tM,  Math.sqrt((4.0*tLL - 1.0) / (tLL - tMM)));
-                SH_Blm.set(tStart+tM, -Math.sqrt((tLmmLmm - tMM) / (4.0*tLmmLmm - 1.0)));
-                double tMul = 1.0 / (double)((tL+tM+1) * (tL-tM));
-                SH_Clm.set(tStart+tM, -2.0 * (tM+1) * Math.sqrt(tMul));
-                SH_Dlm.set(tStart+tM, -Math.sqrt((tL+tM+2) * (tL-tM-1) * tMul));
+        for (int l = 2; l <= SH_LARGEST_L; ++l) {
+            double ll = l*l, tLmmLmm = (l-1)*(l-1);
+            for (int m = 0; m < l-1; ++m) {
+                double mm = m * m;
+                SH_Alm.set(tStart+m,  Math.sqrt((4.0*ll - 1.0) / (ll - mm)));
+                SH_Blm.set(tStart+m, -Math.sqrt((tLmmLmm - mm) / (4.0*tLmmLmm - 1.0)));
+                double tMul = 1.0 / (double)((l+m+1) * (l-m));
+                SH_Clm.set(tStart+m, -2.0 * (m+1) * Math.sqrt(tMul));
+                SH_Dlm.set(tStart+m, -Math.sqrt((l+m+2) * (l-m-1) * tMul));
             }
-            tStart += tL + 1;
+            tStart += l + 1;
         }
         SH_Elm = Vectors.zeros(tSize);
         tStart = 0;
-        for (int tL = 0; tL <= SH_LARGEST_L; ++tL) {
-            for (int tM = 0; tM <= tL; ++tM) {
+        for (int l = 0; l <= SH_LARGEST_L; ++l) {
+            for (int m = 0; m <= l; ++m) {
                 double rElm = 1.0;
-                for (int i = tL+tM; i > tL-tM; --i) rElm *= i;
+                for (int i = l+m; i > l-m; --i) rElm *= i;
                 rElm *= 4*PI;
                 rElm = 1.0 / rElm;
-                rElm *= tL+tL+1;
+                rElm *= l+l+1;
                 rElm = Math.sqrt(rElm);
-                SH_Elm.set(tStart+tM, rElm);
+                SH_Elm.set(tStart+m, rElm);
             }
-            tStart += tL + 1;
+            tStart += l + 1;
         }
     }
     
@@ -523,6 +536,94 @@ public class MathEX {
             int tIdxNeg = aIdxL0-aM;
             rY.set(tIdxPos, aValue);
             rY.set(tIdxNeg, aValue);
+        }
+        
+        
+        /**
+         * 目前 NNAP 采用的递推公式形式，对于极点似乎存在错误处理导致梯度错误，这里进行测试
+         */
+        @ApiStatus.Experimental
+        static void gradRealSphericalHarmonicsFull2Dest4(@Range(from = 0, to = SH_LARGEST_L) int aLMax, double aDx, double aDy, double aDz, IVector aY,
+                                                         IVector rDestGradTheta, IVector rDestGradPhi, IVector rDestGradX, IVector rDestGradY, IVector rDestGradZ) {
+            final int tLMAll = (aLMax+1)*(aLMax+1);
+            if (aY.size() != tLMAll) throw new IllegalArgumentException("Size of aY MUST be equal to (L+1)^2 ("+tLMAll+"), input: "+aY.size());
+            if (rDestGradX.size() != tLMAll) throw new IllegalArgumentException("Size of rDestGradX MUST be equal to (L+1)^2 ("+tLMAll+"), input: "+rDestGradX.size());
+            if (rDestGradY.size() != tLMAll) throw new IllegalArgumentException("Size of rDestGradY MUST be equal to (L+1)^2 ("+tLMAll+"), input: "+rDestGradY.size());
+            if (rDestGradZ.size() != tLMAll) throw new IllegalArgumentException("Size of rDestGradZ MUST be equal to (L+1)^2 ("+tLMAll+"), input: "+rDestGradZ.size());
+            if (rDestGradTheta.size() != tLMAll) throw new IllegalArgumentException("Size of rDestGradTheta MUST be equal to (L+1)^2 ("+tLMAll+"), input: "+rDestGradTheta.size());
+            if (rDestGradPhi.size() != tLMAll) throw new IllegalArgumentException("Size of rDestGradPhi MUST be equal to (L+1)^2 ("+tLMAll+"), input: "+rDestGradPhi.size());
+            
+            double tDis = Math.sqrt(aDx*aDx + aDy*aDy + aDz*aDz);
+            double dxy = Math.sqrt(aDx*aDx + aDy*aDy);
+            double cosTheta = aDz / tDis;
+            double sinTheta = dxy / tDis;
+            boolean dxyCloseZero = Code.numericEqual(dxy, 0.0);
+            double cosPhi, sinPhi;
+            if (dxyCloseZero) {
+                cosPhi = 1.0;
+                sinPhi = 0.0;
+            } else {
+                cosPhi = aDx / dxy;
+                sinPhi = aDy / dxy;
+            }
+            calYPthetaPphi_(aLMax, rDestGradTheta, rDestGradPhi, aY, cosPhi, sinPhi);
+            if (dxyCloseZero) {
+                // fix singularity
+                rDestGradPhi.fill(0.0);
+            }
+            rDestGradTheta.operation().multiply2dest(cosTheta*cosPhi/tDis, rDestGradX);
+            rDestGradTheta.operation().multiply2dest(cosTheta*sinPhi/tDis, rDestGradY);
+            rDestGradTheta.operation().multiply2dest(-sinTheta/tDis, rDestGradZ);
+            if (!dxyCloseZero) {
+                rDestGradX.operation().mplus2this(rDestGradPhi, -sinPhi/dxy);
+                rDestGradY.operation().mplus2this(rDestGradPhi,  cosPhi/dxy);
+            }
+        }
+        private static void calYPthetaPphi_(int aLMax, IVector rYPtheta, IVector rYPphi, IVector aY, double aCosPhi, double aSinPhi) {
+            for (int l = 0; l <= aLMax; ++l) {
+                calYPtheta_(l, rYPtheta, aY, aCosPhi, aSinPhi);
+                calYPphi_(l, rYPphi, aY);
+            }
+        }
+        private static void calYPphi_(int aL, IVector rYPphi, IVector aY) {
+            final int tStart = aL*aL;
+            final int tIdx = tStart+aL;
+            for (int m = -aL; m <= aL; ++m) {
+                rYPphi.set(tIdx+m, -m * aY.get(tIdx-m));
+            }
+        }
+        private static void calYPtheta_(int aL, IVector rYPtheta, IVector aY, double aCosPhi, double aSinPhi) {
+            switch(aL) {
+            case 0: {
+                rYPtheta.set(0, 0.0);
+                return;
+            }
+            case 1: {
+                final double tMul = SH_SQRT_LPM_LMM1.get(2)*SQRT2_INV;
+                rYPtheta.set(1, -tMul * aSinPhi*aY.get(2));
+                rYPtheta.set(2,  tMul * (aCosPhi*aY.get(3) + aSinPhi*aY.get(1)));
+                rYPtheta.set(3, -tMul * aCosPhi*aY.get(2));
+                return;
+            }
+            default: {
+                final int tStart = aL*aL;
+                final int tIdx = tStart+aL;
+                final double tMul = SH_SQRT_LPM_LMM1.get(tIdx)*SQRT2_INV;
+                rYPtheta.set(tIdx, tMul * (aCosPhi*aY.get(tIdx+1) + aSinPhi*aY.get(tIdx-1)));
+                rYPtheta.set(tIdx+1, -tMul * aCosPhi*aY.get(tIdx));
+                rYPtheta.set(tIdx-1, -tMul * aSinPhi*aY.get(tIdx));
+                for (int m = 2; m <= aL; ++m) {
+                    final double tMul2 = -0.5*SH_SQRT_LPM_LMM1.get(tIdx+m);
+                    rYPtheta.set(tIdx+m, tMul2 * (aCosPhi*aY.get(tIdx+m-1) - aSinPhi*aY.get(tIdx-m+1)));
+                    rYPtheta.set(tIdx-m, tMul2 * (aCosPhi*aY.get(tIdx-m+1) + aSinPhi*aY.get(tIdx+m-1)));
+                }
+                for (int m = 1; m < aL; ++m) {
+                    final double tMul2 = 0.5*SH_SQRT_LPM1_LMM.get(tIdx+m);
+                    rYPtheta.add(tIdx+m, tMul2 * (aCosPhi*aY.get(tIdx+m+1) + aSinPhi*aY.get(tIdx-m-1)));
+                    rYPtheta.add(tIdx-m, tMul2 * (aCosPhi*aY.get(tIdx-m-1) - aSinPhi*aY.get(tIdx+m+1)));
+                }
+                return;
+            }}
         }
         
         
