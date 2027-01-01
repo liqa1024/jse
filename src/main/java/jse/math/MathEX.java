@@ -540,11 +540,11 @@ public class MathEX {
         
         
         /**
-         * 目前 NNAP 采用的递推公式形式，对于极点似乎存在错误处理导致梯度错误，这里进行测试
+         * 目前 NNAP 采用的递推公式形式，用于测试
          */
-        @ApiStatus.Experimental
-        static void gradRealSphericalHarmonicsFull2Dest4(@Range(from = 0, to = SH_LARGEST_L) int aLMax, double aDx, double aDy, double aDz, IVector aY,
-                                                         IVector rDestGradTheta, IVector rDestGradPhi, IVector rDestGradX, IVector rDestGradY, IVector rDestGradZ) {
+        @ApiStatus.Experimental @SuppressWarnings("UnnecessaryLocalVariable")
+        public static void gradRealSphericalHarmonicsFull2Dest3(@Range(from = 0, to = SH_LARGEST_L) int aLMax, double aDx, double aDy, double aDz, IVector aY,
+                                                                IVector rDestGradTheta, IVector rDestGradPhi, IVector rDestGradX, IVector rDestGradY, IVector rDestGradZ) {
             final int tLMAll = (aLMax+1)*(aLMax+1);
             if (aY.size() != tLMAll) throw new IllegalArgumentException("Size of aY MUST be equal to (L+1)^2 ("+tLMAll+"), input: "+aY.size());
             if (rDestGradX.size() != tLMAll) throw new IllegalArgumentException("Size of rDestGradX MUST be equal to (L+1)^2 ("+tLMAll+"), input: "+rDestGradX.size());
@@ -555,26 +555,28 @@ public class MathEX {
             
             double tDis = Math.sqrt(aDx*aDx + aDy*aDy + aDz*aDz);
             double dxy = Math.sqrt(aDx*aDx + aDy*aDy);
-            double cosTheta = aDz / tDis;
-            double sinTheta = dxy / tDis;
-            boolean dxyCloseZero = Code.numericEqual(dxy, 0.0);
-            double cosPhi, sinPhi;
+            // 只需要做避免 NaN 的处理，但对于梯度需要考虑不同方向趋近于 0 的情况，最终化简得到下面的形式
+            final boolean dxyCloseZero = Code.numericEqual(dxy, 0.0);
             if (dxyCloseZero) {
-                cosPhi = 1.0;
-                sinPhi = 0.0;
+                IVector rDestGradThetaX = rDestGradTheta;
+                IVector rDestGradThetaY = rDestGradPhi;
+                for (int l = 0; l <= aLMax; ++l) {
+                    calYPtheta_(l, rDestGradThetaX, aY, 1, 0);
+                    calYPtheta_(l, rDestGradThetaY, aY, 0, 1);
+                }
+                rDestGradThetaX.operation().multiply2dest(1/tDis, rDestGradX);
+                rDestGradThetaY.operation().multiply2dest(1/tDis, rDestGradY);
+                rDestGradZ.fill(0.0);
             } else {
-                cosPhi = aDx / dxy;
-                sinPhi = aDy / dxy;
-            }
-            calYPthetaPphi_(aLMax, rDestGradTheta, rDestGradPhi, aY, cosPhi, sinPhi);
-            if (dxyCloseZero) {
-                // fix singularity
-                rDestGradPhi.fill(0.0);
-            }
-            rDestGradTheta.operation().multiply2dest(cosTheta*cosPhi/tDis, rDestGradX);
-            rDestGradTheta.operation().multiply2dest(cosTheta*sinPhi/tDis, rDestGradY);
-            rDestGradTheta.operation().multiply2dest(-sinTheta/tDis, rDestGradZ);
-            if (!dxyCloseZero) {
+                double cosTheta = aDz / tDis;
+                double sinTheta = dxy / tDis;
+                double cosPhi = aDx / dxy;
+                double sinPhi = aDy / dxy;
+                calYPthetaPphi_(aLMax, rDestGradTheta, rDestGradPhi, aY, cosPhi, sinPhi);
+                rDestGradTheta.operation().multiply2dest(cosTheta*cosPhi/tDis, rDestGradX);
+                rDestGradTheta.operation().multiply2dest(cosTheta*sinPhi/tDis, rDestGradY);
+                rDestGradTheta.operation().multiply2dest(-sinTheta/tDis, rDestGradZ);
+                // 这里由于存在 GradPhi 还是会在极点处数值不稳定，总之之后换非递推公式形式来解决
                 rDestGradX.operation().mplus2this(rDestGradPhi, -sinPhi/dxy);
                 rDestGradY.operation().mplus2this(rDestGradPhi,  cosPhi/dxy);
             }
